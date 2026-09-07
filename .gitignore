@@ -1,0 +1,32 @@
+## Gradle
+.gradle/
+**/build/
+!src/**/build/
+.kotlin/
+
+## Local config
+local.properties
+
+## Android Studio / IntelliJ
+.idea/
+*.iml
+.DS_Store
+captures/
+.externalNativeBuild/
+.cxx/
+
+## Kotlin/Native
+kotlin-js-store/
+
+## Xcode
+iosApp/**/DerivedData/
+iosApp/**/xcuserdata/
+iosApp/**/*.xcuserstate
+iosApp/**/project.xcworkspace/xcuserdata/
+iosApp/**/*.moved-aside
+iosApp/**/*.pbxuser
+iosApp/**/timeline.xctimeline
+iosApp/**/playground.xcworkspace
+
+## Room schemas (generated)
+composeApp/schemas/
