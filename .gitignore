@@ -27,6 +27,3 @@ iosApp/**/*.moved-aside
 iosApp/**/*.pbxuser
 iosApp/**/timeline.xctimeline
 iosApp/**/playground.xcworkspace
-
-## Room schemas (generated)
-composeApp/schemas/

@@ -1,4 +1,6 @@
-rootProject.name = "CMP-template"
+rootProject.name = "FoodApp"
+
+enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 
 pluginManagement {
     repositories {
@@ -23,3 +25,8 @@ dependencyResolutionManagement {
 }
 
 include(":composeApp")
+include(":core:domain")
+include(":core:data")
+include(":core:ui")
+include(":feature:home")
+include(":feature:addresses")

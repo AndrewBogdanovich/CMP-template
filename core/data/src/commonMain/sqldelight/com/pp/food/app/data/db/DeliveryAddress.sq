@@ -1,0 +1,57 @@
+CREATE TABLE delivery_address (
+  id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+  city TEXT NOT NULL,
+  street TEXT NOT NULL,
+  house TEXT NOT NULL,
+  building TEXT,
+  latitude REAL NOT NULL,
+  longitude REAL NOT NULL,
+  is_active INTEGER NOT NULL DEFAULT 0,
+  created_at_epoch_ms INTEGER NOT NULL
+);
+
+selectAllNewestFirst:
+SELECT *
+FROM delivery_address
+ORDER BY created_at_epoch_ms DESC, id DESC;
+
+selectActive:
+SELECT *
+FROM delivery_address
+WHERE is_active = 1
+LIMIT 1;
+
+countAll:
+SELECT COUNT(*) FROM delivery_address;
+
+findDuplicate:
+SELECT *
+FROM delivery_address
+WHERE city = :city
+  AND street = :street
+  AND house = :house
+  AND (
+    (building IS NULL AND :building IS NULL)
+    OR building = :building
+  )
+LIMIT 1;
+
+selectById:
+SELECT *
+FROM delivery_address
+WHERE id = :id
+LIMIT 1;
+
+insertAddress:
+INSERT INTO delivery_address(
+  city, street, house, building, latitude, longitude, is_active, created_at_epoch_ms
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+
+deleteById:
+DELETE FROM delivery_address WHERE id = ?;
+
+clearActive:
+UPDATE delivery_address SET is_active = 0 WHERE is_active = 1;
+
+setActiveById:
+UPDATE delivery_address SET is_active = 1 WHERE id = ?;

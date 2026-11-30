@@ -1,0 +1,11 @@
+-- Placeholder schema. Add feature tables as .sq files under this package.
+CREATE TABLE meta (
+  key TEXT NOT NULL PRIMARY KEY,
+  value TEXT NOT NULL
+);
+
+upsertMeta:
+INSERT OR REPLACE INTO meta(key, value) VALUES (?, ?);
+
+selectMeta:
+SELECT value FROM meta WHERE key = ?;

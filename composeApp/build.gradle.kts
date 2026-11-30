@@ -7,9 +7,6 @@ plugins {
     alias(libs.plugins.androidApplication)
     alias(libs.plugins.composeMultiplatform)
     alias(libs.plugins.composeCompiler)
-    alias(libs.plugins.kotlinSerialization)
-    alias(libs.plugins.ksp)
-    alias(libs.plugins.room)
 }
 
 kotlin {
@@ -31,16 +28,21 @@ kotlin {
         iosTarget.binaries.framework {
             baseName = "ComposeApp"
             isStatic = true
-            binaryOption("bundleId", "com.template.app.ComposeApp")
+            binaryOption("bundleId", "com.pp.food.app.ComposeApp")
         }
     }
 
     sourceSets {
         androidMain.dependencies {
             implementation(libs.koin.android)
-            implementation(libs.ktor.client.okhttp)
         }
         commonMain.dependencies {
+            implementation(projects.core.domain)
+            implementation(projects.core.data)
+            implementation(projects.core.ui)
+            implementation(projects.feature.home)
+            implementation(projects.feature.addresses)
+
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)
             implementation(libs.compose.material3)
@@ -57,49 +59,19 @@ kotlin {
             implementation(libs.koin.compose)
             implementation(libs.koin.compose.viewmodel)
 
-            implementation(libs.ktor.client.core)
-            implementation(libs.ktor.client.content.negotiation)
-            implementation(libs.ktor.serialization.kotlinx.json)
-            implementation(libs.ktor.client.logging)
-
-            implementation(libs.room.runtime)
-            implementation(libs.sqlite.bundled)
-
-            implementation(libs.coil.compose)
-            implementation(libs.coil.network.ktor3)
-
-            implementation(libs.kotlinx.serialization.json)
-            implementation(libs.kotlinx.coroutines.core)
-            implementation(libs.kotlinx.datetime)
-
-            implementation(libs.datastore.preferences)
-            implementation(libs.datastore.preferences.core)
-
-            implementation(libs.kermit)
-        }
-        commonTest.dependencies {
-            implementation(kotlin("test"))
-            implementation(libs.kotlinx.coroutines.test)
-            implementation(libs.turbine)
-        }
-        iosMain.dependencies {
-            implementation(libs.ktor.client.darwin)
+            implementation(libs.mvikotlin)
+            implementation(libs.mvikotlin.main)
+            implementation(libs.mvikotlin.extensions.coroutines)
         }
     }
 }
 
-dependencies {
-    add("kspAndroid", libs.room.compiler)
-    add("kspIosArm64", libs.room.compiler)
-    add("kspIosSimulatorArm64", libs.room.compiler)
-}
-
 android {
-    namespace = "com.template.app"
+    namespace = "com.pp.food.app"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.template.app"
+        applicationId = "com.pp.food.app"
         minSdk = 24
         targetSdk = 36
         versionCode = 1
@@ -121,8 +93,4 @@ android {
             isMinifyEnabled = false
         }
     }
-}
-
-room {
-    schemaDirectory("$projectDir/schemas")
 }
