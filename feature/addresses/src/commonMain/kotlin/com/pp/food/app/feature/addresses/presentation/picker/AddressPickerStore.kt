@@ -91,132 +91,145 @@ class AddressPickerStoreFactory(
 
         override fun executeAction(action: Action) {
             when (action) {
-                Action.Init -> {
-                    scope.launch {
-                        val location = runCatching { deviceLocationProvider.currentOrNull() }.getOrNull()
-                        val start =
-                            location?.takeIf {
-                                it.latitude in 51.2..56.2 && it.longitude in 23.1..32.8
-                            } ?: AddressPickerStore.MINSK
-                        dispatch(Msg.PinOnly(start))
-                    }
-                }
+                Action.Init -> initializePin()
             }
         }
 
         override fun executeIntent(intent: AddressPickerStore.Intent) {
             when (intent) {
-                is AddressPickerStore.Intent.QueryChanged -> {
-                    dispatch(Msg.Query(intent.query))
-                    searchJob?.cancel()
-                    val generation = ++searchGeneration
-                    searchJob = scope.launch {
-                        delay(300)
-                        if (intent.query.trim().length < 3) {
-                            if (generation == searchGeneration) {
-                                dispatch(Msg.Suggestions(emptyList()))
-                            }
-                            return@launch
-                        }
-                        try {
-                            val list = geocodingRepository.suggest(intent.query, state().pin)
-                            if (generation == searchGeneration) {
-                                dispatch(Msg.Suggestions(list))
-                                dispatch(
-                                    Msg.Error(
-                                        if (list.isEmpty()) "Адреса не найдены" else null,
-                                    ),
-                                )
-                            }
-                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                            throw cancelled
-                        } catch (_: Exception) {
-                            if (generation == searchGeneration) {
-                                dispatch(Msg.Suggestions(emptyList()))
-                                dispatch(Msg.Error("Не удалось выполнить поиск. Проверьте сеть."))
-                            }
-                        }
+                is AddressPickerStore.Intent.QueryChanged -> onQueryChanged(intent.query)
+                is AddressPickerStore.Intent.SuggestionSelected -> onSuggestionSelected(intent.suggestion)
+                is AddressPickerStore.Intent.PinChanged -> onPinChanged(intent.point, intent.resolveAddress)
+                AddressPickerStore.Intent.Save -> onSave()
+            }
+        }
+
+        private fun initializePin() {
+            scope.launch {
+                val location = runCatching { deviceLocationProvider.currentOrNull() }.getOrNull()
+                val start = location?.takeIf(::isInBelarus) ?: AddressPickerStore.MINSK
+                dispatch(Msg.PinOnly(start))
+            }
+        }
+
+        private fun onQueryChanged(query: String) {
+            dispatch(Msg.Query(query))
+            val generation = ++searchGeneration
+            searchJob = debounce(searchJob) {
+                if (query.trim().length < 3) {
+                    if (generation == searchGeneration) {
+                        dispatch(Msg.Suggestions(emptyList()))
                     }
+                    return@debounce
                 }
-                is AddressPickerStore.Intent.SuggestionSelected -> {
-                    dispatch(Msg.DraftFromSuggestion(intent.suggestion))
-                }
-                is AddressPickerStore.Intent.PinChanged -> {
-                    if (!intent.resolveAddress) {
-                        dispatch(Msg.PinOnly(intent.point))
-                        return
+                try {
+                    val list = geocodingRepository.suggest(query, state().pin)
+                    if (generation == searchGeneration) {
+                        dispatch(Msg.Suggestions(list))
+                        dispatch(Msg.Error(if (list.isEmpty()) "Адреса не найдены" else null))
                     }
-                    dispatch(Msg.ClearedFields(intent.point))
-                    reverseJob?.cancel()
-                    val generation = ++reverseGeneration
-                    reverseJob = scope.launch {
-                        dispatch(Msg.Resolving(true))
-                        runCatching { geocodingRepository.reverse(intent.point) }
-                            .onSuccess { suggestion ->
-                                if (generation != reverseGeneration) return@onSuccess
-                                if (suggestion == null) {
-                                    val inBelarus =
-                                        intent.point.latitude in 51.2..56.2 &&
-                                            intent.point.longitude in 23.1..32.8
-                                    dispatch(
-                                        Msg.Error(
-                                            if (inBelarus) {
-                                                "Не удалось определить адрес в этой точке. Попробуйте другую точку или поиск."
-                                            } else {
-                                                "Точка вне Беларуси. Переместите карту в Беларусь."
-                                            },
-                                        ),
-                                    )
-                                } else {
-                                    dispatch(Msg.DraftFromSuggestion(suggestion))
-                                    dispatch(Msg.Error(null))
-                                }
-                            }
-                            .onFailure {
-                                if (generation == reverseGeneration) {
-                                    dispatch(Msg.Error("Не удалось определить адрес. Проверьте сеть."))
-                                }
-                            }
-                        if (generation == reverseGeneration) {
-                            dispatch(Msg.Resolving(false))
-                        }
-                    }
-                }
-                AddressPickerStore.Intent.Save -> {
-                    val current = state()
-                    if (!current.canSave) {
-                        dispatch(Msg.Error("Нужны город, улица и дом"))
-                        return
-                    }
-                    scope.launch {
-                        dispatch(Msg.Saving(true))
-                        runCatching {
-                            deliveryAddressRepository.saveAsActive(
-                                NewDeliveryAddress(
-                                    city = current.city.orEmpty(),
-                                    street = current.street.orEmpty(),
-                                    house = current.house.orEmpty(),
-                                    building = current.building,
-                                    latitude = current.pin.latitude,
-                                    longitude = current.pin.longitude,
-                                ),
-                            )
-                        }.onSuccess {
-                            publish(AddressPickerStore.Label.NavigateHome)
-                        }.onFailure { error ->
-                            val message = when (error) {
-                                is AddressRepositoryException.LimitReached ->
-                                    "Можно сохранить не больше 10 адресов"
-                                is AddressRepositoryException.Validation -> error.message
-                                else -> error.message ?: "Не удалось сохранить адрес"
-                            }
-                            dispatch(Msg.Error(message))
-                        }
-                        dispatch(Msg.Saving(false))
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    if (generation == searchGeneration) {
+                        dispatch(Msg.Suggestions(emptyList()))
+                        dispatch(Msg.Error("Не удалось выполнить поиск. Проверьте сеть."))
                     }
                 }
             }
         }
+
+        private fun onSuggestionSelected(suggestion: AddressSuggestion) {
+            dispatch(Msg.DraftFromSuggestion(suggestion))
+        }
+
+        private fun onPinChanged(point: GeoPoint, resolveAddress: Boolean) {
+            if (!resolveAddress) {
+                dispatch(Msg.PinOnly(point))
+                return
+            }
+            dispatch(Msg.ClearedFields(point))
+            reverseJob?.cancel()
+            val generation = ++reverseGeneration
+            reverseJob = scope.launch {
+                dispatch(Msg.Resolving(true))
+                runCatching { geocodingRepository.reverse(point) }
+                    .onSuccess { suggestion ->
+                        if (generation != reverseGeneration) return@onSuccess
+                        if (suggestion == null) {
+                            dispatch(
+                                Msg.Error(
+                                    if (isInBelarus(point)) {
+                                        "Не удалось определить адрес в этой точке. Попробуйте другую точку или поиск."
+                                    } else {
+                                        "Точка вне Беларуси. Переместите карту в Беларусь."
+                                    },
+                                ),
+                            )
+                        } else {
+                            dispatch(Msg.DraftFromSuggestion(suggestion))
+                            dispatch(Msg.Error(null))
+                        }
+                    }
+                    .onFailure {
+                        if (generation == reverseGeneration) {
+                            dispatch(Msg.Error("Не удалось определить адрес. Проверьте сеть."))
+                        }
+                    }
+                if (generation == reverseGeneration) {
+                    dispatch(Msg.Resolving(false))
+                }
+            }
+        }
+
+        private fun onSave() {
+            val current = state()
+            if (!current.canSave) {
+                dispatch(Msg.Error("Нужны город, улица и дом"))
+                return
+            }
+            scope.launch {
+                dispatch(Msg.Saving(true))
+                runCatching {
+                    deliveryAddressRepository.saveAsActive(
+                        NewDeliveryAddress(
+                            city = current.city.orEmpty(),
+                            street = current.street.orEmpty(),
+                            house = current.house.orEmpty(),
+                            building = current.building,
+                            latitude = current.pin.latitude,
+                            longitude = current.pin.longitude,
+                        ),
+                    )
+                }.onSuccess {
+                    publish(AddressPickerStore.Label.NavigateHome)
+                }.onFailure { error ->
+                    val message = when (error) {
+                        is AddressRepositoryException.LimitReached ->
+                            "Можно сохранить не больше 10 адресов"
+                        is AddressRepositoryException.Validation -> error.message
+                        else -> error.message ?: "Не удалось сохранить адрес"
+                    }
+                    dispatch(Msg.Error(message))
+                }
+                dispatch(Msg.Saving(false))
+            }
+        }
+
+        private fun debounce(
+            previous: Job?,
+            waitMillis: Long = 300L,
+            block: suspend () -> Unit,
+        ): Job {
+            previous?.cancel()
+            return scope.launch {
+                delay(waitMillis)
+                block()
+            }
+        }
+
+        private fun isInBelarus(point: GeoPoint): Boolean =
+            point.latitude in 51.2..56.2 && point.longitude in 23.1..32.8
     }
 
     private object ReducerImpl : Reducer<AddressPickerStore.State, Msg> {

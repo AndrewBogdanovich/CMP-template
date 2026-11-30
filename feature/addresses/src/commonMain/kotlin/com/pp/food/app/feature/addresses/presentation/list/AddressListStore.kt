@@ -57,38 +57,46 @@ class AddressListStoreFactory(
         CoroutineExecutor<AddressListStore.Intent, Action, AddressListStore.State, Msg, AddressListStore.Label>() {
         override fun executeAction(action: Action) {
             when (action) {
-                Action.Init -> {
-                    scope.launch {
-                        deliveryAddressRepository.observeAll().collectLatest { list ->
-                            dispatch(Msg.Loaded(list))
-                        }
-                    }
-                }
+                Action.Init -> observeAddresses()
             }
         }
 
         override fun executeIntent(intent: AddressListStore.Intent) {
             when (intent) {
-                AddressListStore.Intent.AddAddress -> {
-                    if (state().canAdd) {
-                        publish(AddressListStore.Label.OpenPicker)
-                    } else {
-                        dispatch(Msg.Error("Можно сохранить не больше 10 адресов"))
-                    }
+                AddressListStore.Intent.AddAddress -> onAddAddress()
+                is AddressListStore.Intent.SelectActive -> onSelectActive(intent.id)
+                is AddressListStore.Intent.Delete -> onDelete(intent.id)
+            }
+        }
+
+        private fun observeAddresses() {
+            scope.launch {
+                deliveryAddressRepository.observeAll().collectLatest { list ->
+                    dispatch(Msg.Loaded(list))
                 }
-                is AddressListStore.Intent.SelectActive -> {
-                    scope.launch {
-                        runCatching { deliveryAddressRepository.setActive(intent.id) }
-                            .onSuccess { publish(AddressListStore.Label.NavigateHome) }
-                            .onFailure { dispatch(Msg.Error(it.message ?: "Не удалось выбрать адрес")) }
-                    }
-                }
-                is AddressListStore.Intent.Delete -> {
-                    scope.launch {
-                        runCatching { deliveryAddressRepository.delete(intent.id) }
-                            .onFailure { dispatch(Msg.Error(it.message ?: "Не удалось удалить адрес")) }
-                    }
-                }
+            }
+        }
+
+        private fun onAddAddress() {
+            if (state().canAdd) {
+                publish(AddressListStore.Label.OpenPicker)
+            } else {
+                dispatch(Msg.Error("Можно сохранить не больше 10 адресов"))
+            }
+        }
+
+        private fun onSelectActive(id: Long) {
+            scope.launch {
+                runCatching { deliveryAddressRepository.setActive(id) }
+                    .onSuccess { publish(AddressListStore.Label.NavigateHome) }
+                    .onFailure { dispatch(Msg.Error(it.message ?: "Не удалось выбрать адрес")) }
+            }
+        }
+
+        private fun onDelete(id: Long) {
+            scope.launch {
+                runCatching { deliveryAddressRepository.delete(id) }
+                    .onFailure { dispatch(Msg.Error(it.message ?: "Не удалось удалить адрес")) }
             }
         }
     }

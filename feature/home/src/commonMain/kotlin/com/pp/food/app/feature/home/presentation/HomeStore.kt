@@ -52,20 +52,26 @@ class HomeStoreFactory(
         CoroutineExecutor<HomeStore.Intent, Action, HomeStore.State, Msg, HomeStore.Label>() {
         override fun executeAction(action: Action) {
             when (action) {
-                Action.Init -> {
-                    scope.launch {
-                        deliveryAddressRepository.observeActive().collectLatest { address ->
-                            dispatch(Msg.ActiveChanged(address))
-                        }
-                    }
-                }
+                Action.Init -> observeActiveAddress()
             }
         }
 
         override fun executeIntent(intent: HomeStore.Intent) {
             when (intent) {
-                HomeStore.Intent.OpenAddresses -> publish(HomeStore.Label.OpenAddressList)
+                HomeStore.Intent.OpenAddresses -> onOpenAddresses()
             }
+        }
+
+        private fun observeActiveAddress() {
+            scope.launch {
+                deliveryAddressRepository.observeActive().collectLatest { address ->
+                    dispatch(Msg.ActiveChanged(address))
+                }
+            }
+        }
+
+        private fun onOpenAddresses() {
+            publish(HomeStore.Label.OpenAddressList)
         }
     }
 
