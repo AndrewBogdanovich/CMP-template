@@ -1,0 +1,23 @@
+---
+description: Spec-Driven Development workflow for every feature
+alwaysApply: true
+---
+
+# SDD workflow
+
+All non-trivial features go through Spec Kit. Do not jump straight to coding.
+
+**Minimal path (default):**
+1. `/speckit-brainstorm` or `specs/prompts/*` — shape intent
+2. `/speckit-specify` — `specs/<nnn-*>/spec.md`
+3. `/speckit-plan` — plan + design artifacts
+4. `/speckit-tasks` — ordered tasks
+5. `/speckit-implement` — code
+6. `/speckit-review` — verify against constitution/spec/plan
+
+Optional gates: `/speckit-clarify`, `/speckit-checklist`, `/speckit-analyze`, `/speckit-converge`.
+
+- Read `.specify/memory/constitution.md` before planning or implementing
+- Active feature: `.specify/feature.json` (or ask which `specs/<nnn-*>/` to use)
+- No automated workflow harness — invoke skills manually in chat
+- Tiny typo/build fixes may skip SDD; anything with behavior or new modules must not

@@ -1,0 +1,30 @@
+---
+description: Clean Architecture, SOLID, DRY/KISS/YAGNI for Food App
+alwaysApply: true
+---
+
+# Architecture & design principles
+
+## Module boundaries
+
+| Module | May depend on | Must not |
+|---|---|---|
+| `:feature:*` | `:core:domain`, `:core:ui` | `:core:data`, other features' internals |
+| `:core:domain` | Kotlin stdlib / coroutines only | Compose, Ktor, SQLDelight, DataStore, Android/iOS SDK |
+| `:core:data` | `:core:domain` + infra libs | Compose UI |
+| `:core:ui` | Compose / Coil | domain business logic, data |
+| `:composeApp` | features + cores | business logic belonging in features |
+
+Dependency rule: **UI → Domain ← Data**.
+
+## SOLID / simplicity
+
+- One responsibility per type; inject domain interfaces via Koin
+- No speculative abstractions (YAGNI); prefer obvious code (KISS)
+- Deduplicate only after a second real use (DRY with judgment)
+
+## State & UI
+
+- MVIKotlin `Store` owns logic; ViewModel is a thin adapter (`stateFlow` + `accept`)
+- Screens stay mostly declarative; no repository calls from Composables
+- Prefer human-readable names; comments only for non-obvious *why*

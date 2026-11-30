@@ -1,0 +1,29 @@
+---
+description: Kotlin / Compose Multiplatform stack conventions
+globs: "**/*.{kt,kts}"
+alwaysApply: false
+---
+
+# Kotlin CMP conventions
+
+Package / applicationId: `com.pp.food.app`
+
+## Stack (do not replace without constitution change)
+
+Koin · Ktor Client · SQLDelight · DataStore · Navigation Compose · Coil 3 · Kermit · MVIKotlin · Material 3
+
+## Patterns
+
+- New feature → `:feature:<name>` with `di/`, `presentation/` (Store, ViewModel, Screen)
+- Register feature Koin module from `composeApp` `initKoin`
+- Repository interfaces in `:core:domain`; implementations in `:core:data`
+- Prefer `commonMain`; `expect`/`actual` only for true platform APIs
+- Map DTOs/entities ↔ domain models explicitly — do not leak DTOs into UI
+- Log via Kermit wrapper when adding diagnostics; no `println`
+
+## Anti-patterns
+
+- Feature module importing `:core:data`
+- Business rules inside `@Composable`
+- Room / Retrofit / Hilt (not in this stack)
+- Fat “god” repositories or unused placeholder types “for later”
