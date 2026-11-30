@@ -49,13 +49,22 @@ interface FooStore : Store<FooStore.Intent, FooStore.State, FooStore.Label> { ..
 
 class FooViewModel(storeFactory: FooStoreFactory) : ViewModel() {
     private val store = storeFactory.create()
-    val stateFlow = store.stateFlow
+    val stateFlow = store.stateFlow // no MutableStateFlow backing copy in ViewModel
     fun accept(intent: FooStore.Intent) = store.accept(intent)
+}
+
+// Executor: route only — one named handler per intent/action
+override fun executeIntent(intent: FooStore.Intent) {
+    when (intent) {
+        is FooStore.Intent.QueryChanged -> onQueryChanged(intent.query)
+        FooStore.Intent.Save -> onSave()
+    }
 }
 ```
 
 - Store = business/presentation logic
-- ViewModel = lifecycle + Flow bridge for Compose
+- ViewModel = lifecycle + Flow bridge for Compose (thin; no `_state`)
+- `executeIntent` / `executeAction` MUST only dispatch to named handlers — no logic dumps in `when`
 - Screen collects state; sends intents only
 
 ## Use cases

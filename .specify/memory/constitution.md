@@ -34,6 +34,9 @@ Dependency rule: **UI → Domain ← Data**. Domain knows nothing about UI or Da
 - Prefer explicit code over cleverness; keep functions short and focused
 - Comments explain *why*, never restate *what*
 - Match existing project style (`com.pp.food.app`, MVIKotlin Store + thin ViewModel)
+- `Executor.executeIntent` / `executeAction` MUST only route to named handlers
+  (`onQueryChanged`, `onSave`, `initializePin`, …). Do not leave multi-step logic
+  inline in `when` branches — that becomes an unreadable dump as intents grow.
 
 ## Stack Constraints
 
@@ -53,6 +56,13 @@ Dependency rule: **UI → Domain ← Data**. Domain knows nothing about UI or Da
 
 Do not introduce alternate libraries for the same concern without an explicit constitution amendment.
 
+### Presentation (MVIKotlin)
+
+- Store owns presentation logic and mutable state; ViewModel is a thin lifecycle adapter
+- Expose `store.stateFlow` / `store.labels` directly — no ViewModel `_state` / `MutableStateFlow` backing copy
+- Screen collects state and sends intents only; no repository calls from Composables
+- Name intent handlers after the intent (`onPinChanged`, `onSuggestionSelected`, …)
+
 ## Development Workflow
 
 1. Capture intent with `/speckit-brainstorm` or prompts in `specs/prompts/`
@@ -71,8 +81,8 @@ Automated Spec Kit workflow harness is disabled — run skills manually in Curso
 
 - This constitution supersedes ad-hoc coding preferences
 - Specs and plans for a feature live under `specs/<nnn-short-name>/`
-- PRs and reviews must check layer boundaries, SOLID, and YAGNI
+- PRs and reviews must check layer boundaries, SOLID, YAGNI, and Executor routing
 - Amendments require updating this file with version bump and date
 - Runtime coding guidance: `.cursor/rules/` and `.cursor/skills/cmp-clean-architecture/`
 
-**Version**: 1.0.0 | **Ratified**: 2026-11-30 | **Last Amended**: 2026-11-30
+**Version**: 1.1.0 | **Ratified**: 2026-11-30 | **Last Amended**: 2026-12-01

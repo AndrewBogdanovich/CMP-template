@@ -26,5 +26,8 @@ Dependency rule: **UI → Domain ← Data**.
 ## State & UI
 
 - MVIKotlin `Store` owns logic; ViewModel is a thin adapter (`stateFlow` + `accept`)
+- Expose `store.stateFlow` directly — no ViewModel `_state` / `MutableStateFlow` backing copy
+- `Executor.executeIntent` / `executeAction` only route to named handlers
+  (`onQueryChanged`, `onSave`, …); do not inline multi-step logic in `when` branches
 - Screens stay mostly declarative; no repository calls from Composables
 - Prefer human-readable names; comments only for non-obvious *why*
