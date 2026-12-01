@@ -42,6 +42,7 @@ kotlin {
             implementation(projects.core.ui)
             implementation(projects.feature.home)
             implementation(projects.feature.addresses)
+            implementation(projects.feature.catalog)
 
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)

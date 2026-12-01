@@ -13,6 +13,7 @@ import kotlinx.coroutines.launch
 interface HomeStore : Store<HomeStore.Intent, HomeStore.State, HomeStore.Label> {
     sealed interface Intent {
         data object OpenAddresses : Intent
+        data object OpenCatalog : Intent
     }
 
     data class State(
@@ -22,6 +23,7 @@ interface HomeStore : Store<HomeStore.Intent, HomeStore.State, HomeStore.Label> 
 
     sealed interface Label {
         data object OpenAddressList : Label
+        data object OpenCatalog : Label
     }
 }
 
@@ -59,6 +61,7 @@ class HomeStoreFactory(
         override fun executeIntent(intent: HomeStore.Intent) {
             when (intent) {
                 HomeStore.Intent.OpenAddresses -> onOpenAddresses()
+                HomeStore.Intent.OpenCatalog -> onOpenCatalog()
             }
         }
 
@@ -72,6 +75,10 @@ class HomeStoreFactory(
 
         private fun onOpenAddresses() {
             publish(HomeStore.Label.OpenAddressList)
+        }
+
+        private fun onOpenCatalog() {
+            publish(HomeStore.Label.OpenCatalog)
         }
     }
 

@@ -21,6 +21,7 @@ import org.koin.compose.viewmodel.koinViewModel
 @Composable
 fun HomeScreen(
     onOpenAddressList: () -> Unit,
+    onOpenCatalog: () -> Unit,
     viewModel: HomeViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -29,6 +30,7 @@ fun HomeScreen(
         viewModel.labels.collectLatest { label ->
             when (label) {
                 HomeStore.Label.OpenAddressList -> onOpenAddressList()
+                HomeStore.Label.OpenCatalog -> onOpenCatalog()
             }
         }
     }
@@ -54,6 +56,12 @@ fun HomeScreen(
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text("Адреса доставки")
+        }
+        Button(
+            onClick = { viewModel.onIntent(HomeStore.Intent.OpenCatalog) },
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text("Евроопт")
         }
     }
 }

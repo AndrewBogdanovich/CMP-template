@@ -7,12 +7,14 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.pp.food.app.feature.addresses.presentation.list.AddressListScreen
 import com.pp.food.app.feature.addresses.presentation.picker.AddressPickerScreen
+import com.pp.food.app.feature.catalog.presentation.CatalogScreen
 import com.pp.food.app.feature.home.presentation.HomeScreen
 
 object Routes {
     const val HOME = "home"
     const val ADDRESS_LIST = "addressList"
     const val ADDRESS_PICKER = "addressPicker"
+    const val CATALOG = "catalog"
 }
 
 @Composable
@@ -29,6 +31,9 @@ fun AppNavHost(
             HomeScreen(
                 onOpenAddressList = {
                     navController.navigate(Routes.ADDRESS_LIST)
+                },
+                onOpenCatalog = {
+                    navController.navigate(Routes.CATALOG)
                 },
             )
         }
@@ -48,6 +53,9 @@ fun AppNavHost(
                     navController.popBackStack(Routes.HOME, inclusive = false)
                 },
             )
+        }
+        composable(Routes.CATALOG) {
+            CatalogScreen()
         }
     }
 }
