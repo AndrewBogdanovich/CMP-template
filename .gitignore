@@ -7,6 +7,9 @@
 ## Local config
 local.properties
 
+## Local reference materials (not part of the app)
+external_resources/
+
 ## Android Studio / IntelliJ
 .idea/
 *.iml
