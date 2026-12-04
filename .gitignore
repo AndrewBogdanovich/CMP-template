@@ -30,3 +30,7 @@ iosApp/**/*.moved-aside
 iosApp/**/*.pbxuser
 iosApp/**/timeline.xctimeline
 iosApp/**/playground.xcworkspace
+
+## Logs / env
+*.log
+.env*

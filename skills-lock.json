@@ -1,0 +1,33 @@
+{
+  "skills": {
+    "kmp-audit": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "42e954967382c3b22109bca40599bd333b89756b4f8b62de9e5442b65222be02",
+      "skillPath": "skills/kmp-audit/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-compose-design-system": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "a1700e0d8b5d185a8b14092ce6a45f16f7c6e3618371ceff7c0c3a859b33ab78",
+      "skillPath": "skills/kmp-compose-design-system/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-compose-design-system-extended": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "4b640865a11fe72460b96ed05da08de1281706a1cdba9730e01f022532bb7065",
+      "skillPath": "skills/kmp-compose-design-system-extended/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-layout-system": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "b6907fc852c185cdf0a798efa20ed392ef0fcb7e3855b3149e3c6cfeb39b70c9",
+      "skillPath": "skills/kmp-layout-system/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
