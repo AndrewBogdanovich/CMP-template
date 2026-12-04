@@ -1,0 +1,36 @@
+---
+description: Extend the shared design system before one-off feature styling
+globs: "**/*.{kt,kts}"
+alwaysApply: false
+---
+
+# Design system first
+
+When adding or changing UI in this Food App (CMP):
+
+1. Prefer tokens and components in `:core:ui` (`ui/theme/`, `ui/components/`).
+2. If a repeated visual pattern is new, **extend the design system first**, then consume it from the feature screen.
+3. Do not copy one-off colors, spacing, or control chrome into `:feature:*` when a shared building block should exist.
+4. Keep standard Material toggles / checkboxes / radio buttons — do not build a custom control kit unless the spec explicitly requires it.
+5. Accent palette stays cool teal–slate / Quiet Pantry ink-navy; avoid orange / warm terracotta accents unless product explicitly revises the tokens.
+6. **Collapsing AppBar on scroll (required for scrollable screens):**
+   - If the screen’s primary content is `LazyColumn` / `LazyRow` / `verticalScroll` / similar, wire hide-on-scroll.
+   - Use `rememberFoodAppBarScrollBehavior()` (`enterAlways`).
+   - Pass `nestedScrollConnection = scrollBehavior.nestedScrollConnection` to `FoodScaffold`.
+   - Pass the same `scrollBehavior` to `FoodTopAppBar`.
+   - Skip only when there is no meaningful vertical scroll (e.g. map-first AddressPicker, static empty/loading-only shells).
+   - Do not invent a custom collapse animation — stay on the DS helpers above.
+
+```kotlin
+val scrollBehavior = rememberFoodAppBarScrollBehavior()
+FoodScaffold(
+    nestedScrollConnection = scrollBehavior.nestedScrollConnection,
+    topBar = {
+        FoodTopAppBar(title = "…", scrollBehavior = scrollBehavior)
+    },
+) { innerPadding ->
+    LazyColumn(Modifier = Modifier.padding(innerPadding)) { /* … */ }
+}
+```
+
+Feature screens stay mostly declarative and send intents; styling belongs in shared DS pieces whenever the pattern will (or already does) appear more than once.

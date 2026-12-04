@@ -31,6 +31,9 @@ Follow `.specify/memory/constitution.md` and existing modules. Prefer matching
 5. Presentation: `XxxStore` / `XxxStoreFactory` → `XxxViewModel` → `XxxScreen`
 6. `xxxModule` + register in `initKoin`
 7. Add route in `AppNavHost`
+8. Screen chrome via `:core:ui`: `FoodScaffold` + `FoodTopAppBar`; if content scrolls,
+   wire `rememberFoodAppBarScrollBehavior()` → scaffold `nestedScrollConnection` +
+   AppBar `scrollBehavior` (see `.cursor/rules/design-system.mdc`, `docs/design-system.md`)
 
 ## Layer rules
 
@@ -84,6 +87,15 @@ Otherwise call the repository from the Store executor.
 Only for platform drivers/engines/paths (already present). Prefer interfaces + Koin
 over new expect/actual when both platforms can share an abstraction.
 
+## Screen chrome (UI)
+
+- Tokens/components only from `:core:ui` (`FoodTheme`, `Food*`)
+- Scrollable screens **must** collapse AppBar on scroll:
+  `rememberFoodAppBarScrollBehavior()` +
+  `FoodScaffold(nestedScrollConnection = …)` +
+  `FoodTopAppBar(scrollBehavior = …)`
+- Exception: no vertical scroll (e.g. map-first AddressPicker)
+
 ## Anti-patterns
 
 - Importing `data.*` from a feature module
@@ -91,9 +103,12 @@ over new expect/actual when both platforms can share an abstraction.
 - DTOs as UI models
 - New DI/network/DB library without constitution change
 - Speculative base classes / “utils for later”
+- Scrollable list under a pinned `FoodTopAppBar` without scroll behavior
+- Hardcoded colors/dp in feature screens instead of `FoodTheme`
 
 ## Related
 
-- Rules: `.cursor/rules/clean-architecture.mdc`, `kotlin-cmp.mdc`
-- Example: `feature/home/.../presentation/HomeStore.kt`
+- Rules: `.cursor/rules/clean-architecture.mdc`, `kotlin-cmp.mdc`, `design-system.mdc`
+- Docs: `docs/design-system.md`
+- Example: `feature/home/.../presentation/HomeScreen.kt`
 - SDD: `/speckit-specify` → `/speckit-plan` → `/speckit-implement` → `/speckit-review`
