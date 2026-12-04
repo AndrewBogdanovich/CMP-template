@@ -4,35 +4,53 @@
 
 ```kotlin
 interface ProductRepository {
-    /** Bootstrap categories + first page of products. */
-    suspend fun loadFirstPage(): ProductListPage
+    /** Bootstrap categories + first page for place + delivery location. */
+    suspend fun loadFirstPage(
+        slug: RetailPlaceSlug,
+        location: GeoPoint,
+    ): ProductListPage
 
     /** Next category-cursor page. Throws if cursor invalid/stale. */
-    suspend fun loadNextPage(cursor: ProductListCursor): ProductListPage
+    suspend fun loadNextPage(
+        slug: RetailPlaceSlug,
+        location: GeoPoint,
+        cursor: ProductListCursor,
+    ): ProductListPage
 }
 ```
 
 Impl in `:core:data` (`ProductRepositoryImpl`). Feature Store calls this port only — no Ktor in `:feature:catalog`.
 
+`RetailPlaceSlug` and `GeoPoint` are domain types. Feature obtains `GeoPoint` from active `DeliveryAddress` via `DeliveryAddressRepository` — **not** via inventing coordinates in data.
+
 ## Behavior
 
 | Call | Behavior |
 |------|----------|
-| `loadFirstPage` | `POST /menu/goods` for root categories; then `get-categories` for category at index 0 (and optionally advance until first non-empty page or exhaustion); return products + next cursor |
-| `loadNextPage` | `get-categories` for `cursor.categoryIndex`; return products; next cursor = index+1 if more categories remain |
-| Empty category | Return `products = emptyList()` with advanced cursor / `hasMore` still true if categories remain — Store may auto-request next page once, or show load-more; prefer **auto-skip empty categories inside repository** up to a small bound (e.g. 5) to avoid blank flickers, then return |
-| Network / HTTP error | Propagate as exception (or sealed failure); Store maps to initial vs load-more error |
+| `loadFirstPage` | `POST /menu/goods` with `slug` + lat/lon; then `get-categories` for category at index 0; auto-skip empty categories up to a small bound; return products + next cursor |
+| `loadNextPage` | `get-categories` for `cursor.categoryIndex` with same slug + lat/lon; advance cursor |
+| Empty category | Prefer auto-skip inside repository (e.g. up to 5) then return |
+| Network / HTTP error | Propagate; Store maps to initial vs load-more error |
 | No local cache | Every `loadFirstPage` hits network |
+| Unsupported slug | Do not call network; fail fast (nav should prevent) |
 
 ## Constants (POC)
 
 | Name | Value |
 |------|--------|
-| Place slug | `evroopt` |
+| Supported slugs | `evroopt`, `evroopt_super` |
 | Host | `https://eda.yandex.by` |
-| Fixed location | lat `53.93302`, lon `27.472979` |
+| Location | **From caller** — no hardcoded fallback in repository |
 | Page size (`max_items_count`) | `30` |
 | Image size | `400x400` |
+
+## Address gating (Store responsibility)
+
+| Condition | Who | Behavior |
+|-----------|-----|----------|
+| No active address | `StoreCatalogStore` | `addressRequired`; **do not** call repository |
+| Active address | `StoreCatalogStore` | map to `GeoPoint`, call repository |
+| Address changes mid-list | — | YAGNI; reload on next screen entry |
 
 ## Threading
 

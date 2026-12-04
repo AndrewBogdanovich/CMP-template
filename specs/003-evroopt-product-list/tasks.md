@@ -1,17 +1,17 @@
-# Tasks: Evroopt Product List
+# Tasks: Catalog (Evroopt + Evroopt Super)
 
 **Input**: Design documents from `/specs/003-evroopt-product-list/`
 
 **Prerequisites**: plan.md (required), spec.md (required for user stories), research.md, data-model.md, contracts/
 
-**Tests**: Not requested as TDD in spec; plan allows optional commonTest for mapper/cursor — Polish only. Primary validation via [quickstart.md](./quickstart.md).
+**Tests**: Not requested as TDD in spec; optional commonTest for mapper/slug only in Polish. Primary validation via [quickstart.md](./quickstart.md).
 
-**Organization**: Tasks grouped by user story for incremental delivery (P1 → P2 → P3).
+**Organization**: Tasks grouped by user story (US1–US5). Module `:feature:catalog` already exists from the single-store POC — this list expands it (store cards, second slug, active address). Marked paths match plan.md.
 
 ## Format: `[ID] [P?] [Story] Description`
 
 - **[P]**: Can run in parallel (different files, no dependencies on incomplete work)
-- **[Story]**: US1 / US2 / US3 for story phases only
+- **[Story]**: US1–US5 for story phases only
 - Exact file paths included
 
 ## Path Conventions
@@ -22,91 +22,124 @@ CMP multi-module layout per plan.md (`feature/catalog/`, `core/domain`, `core/da
 
 ## Phase 1: Setup (Shared Infrastructure)
 
-**Purpose**: Wire new `:feature:catalog` module into the Gradle graph
+**Purpose**: Restructure catalog presentation packages for home vs store screens
 
-- [x] T001 Include `:feature:catalog` in `settings.gradle.kts`
-- [x] T002 Create `:feature:catalog` module scaffold mirroring `:feature:home` in `feature/catalog/build.gradle.kts` (deps: `core.domain`, `core.ui`, Compose Material3, MVIKotlin, Koin, lifecycle ViewModel; Coil `compose` + `network-ktor3` declared on the feature module — `:core:ui` keeps Coil as `implementation`, not transitive `api`)
-- [x] T003 [P] Add package dirs under `feature/catalog/src/commonMain/kotlin/com/pp/food/app/feature/catalog/` (`di/`, `presentation/`)
-- [x] T004 Register `projects.feature.catalog` in `composeApp/build.gradle.kts` commonMain dependencies
+- [x] T001 Create presentation package dirs `feature/catalog/src/commonMain/kotlin/com/pp/food/app/feature/catalog/presentation/home/` and `.../presentation/store/`
+- [x] T002 [P] Move existing POC files into `presentation/store/` as starting points: rename `CatalogScreen.kt` → `StoreCatalogScreen.kt`, `CatalogStore.kt` → `StoreCatalogStore.kt`, `CatalogViewModel.kt` → `StoreCatalogViewModel.kt` under `feature/catalog/src/commonMain/kotlin/com/pp/food/app/feature/catalog/presentation/store/` (update package declarations; leave behavior wired in later story tasks)
 
 ---
 
 ## Phase 2: Foundational (Blocking Prerequisites)
 
-**Purpose**: Domain models + `ProductRepository` Ktor impl — required before any catalog UI
+**Purpose**: Domain place/product types + parameterized repository — required before any story UI
 
 **⚠️ CRITICAL**: No user story work until this phase completes
 
-- [x] T005 [P] Create `EvrooptProduct` in `core/domain/src/commonMain/kotlin/com/pp/food/app/domain/catalog/EvrooptProduct.kt` citing data-model.md `EvrooptProduct.id`, `name`, `priceLabel`, `imageUrl`
-- [x] T006 [P] Create `ProductListCursor` + `ProductListPage` in `core/domain/src/commonMain/kotlin/com/pp/food/app/domain/catalog/ProductListPage.kt` citing data-model.md `ProductListCursor.categoryIndex`, `ProductListCursor.rootCategoryIds`, `ProductListPage.products`, `nextCursor`, `hasMore`
-- [x] T007 Define `ProductRepository` (`loadFirstPage` / `loadNextPage`) in `core/domain/src/commonMain/kotlin/com/pp/food/app/domain/catalog/ProductRepository.kt` per contracts/product-repository.md
-- [x] T008 [P] Add Yandex Eda retail DTOs in `core/data/src/commonMain/kotlin/com/pp/food/app/data/catalog/YandexEdaRetailDtos.kt` per contracts/yandex-eda-retail-api.md (`slug` requests; category `id`/`items`; item `name`/`decimalPrice`/`picture.url`)
-- [x] T009 [P] Implement `YandexEdaRetailMapper` in `core/data/src/commonMain/kotlin/com/pp/food/app/data/catalog/YandexEdaRetailMapper.kt`: map items → `EvrooptProduct` citing data-model.md `EvrooptProduct.id`/`name`/`priceLabel`/`imageUrl` (skip blank `name`; `{w}x{h}` → `400x400`; price fallback «Цена недоступна»)
-- [x] T010 Implement `ProductRepositoryImpl` in `core/data/src/commonMain/kotlin/com/pp/food/app/data/catalog/ProductRepositoryImpl.kt`: `POST https://eda.yandex.by/api/v2/menu/goods` bootstrap + `POST .../menu/goods/get-categories` category-cursor paging; constants from contracts/product-repository.md (slug `evroopt`, lat/lon, `max_items_count=30`); auto-skip empty categories (bounded) per contracts/product-repository.md
-- [x] T011 Bind `ProductRepository` → `ProductRepositoryImpl` in `core/data/src/commonMain/kotlin/com/pp/food/app/data/di/DataModule.kt` (inject shared `HttpClient`)
+- [x] T003 [P] Add `RetailPlaceSlug` in `core/domain/src/commonMain/kotlin/com/pp/food/app/domain/catalog/RetailPlaceSlug.kt` citing data-model.md `RetailPlaceSlug` values `evroopt` / `evroopt_super`
+- [x] T004 [P] Add `CatalogStoreCard` in `core/domain/src/commonMain/kotlin/com/pp/food/app/domain/catalog/CatalogStoreCard.kt` citing data-model.md `CatalogStoreCard.slug`, `CatalogStoreCard.title`, `CatalogStoreCard.imageUrl`
+- [x] T005 [P] Rename/migrate `EvrooptProduct` → `CatalogProduct` in `core/domain/src/commonMain/kotlin/com/pp/food/app/domain/catalog/CatalogProduct.kt` citing data-model.md `CatalogProduct.id`, `CatalogProduct.name`, `CatalogProduct.priceLabel`, `CatalogProduct.imageUrl`; update all call sites
+- [x] T006 Update `ProductListPage` / `ProductListCursor` in `core/domain/src/commonMain/kotlin/com/pp/food/app/domain/catalog/ProductListPage.kt` to use `CatalogProduct` citing data-model.md `ProductListPage.products`, `ProductListPage.nextCursor`, `ProductListPage.hasMore`, `ProductListCursor.categoryIndex`, `ProductListCursor.rootCategoryIds`
+- [x] T007 Change `ProductRepository` in `core/domain/src/commonMain/kotlin/com/pp/food/app/domain/catalog/ProductRepository.kt` to `loadFirstPage(slug, location)` / `loadNextPage(slug, location, cursor)` per contracts/product-repository.md (`RetailPlaceSlug` + `GeoPoint`)
+- [x] T008 Update `YandexEdaRetailMapper` in `core/data/src/commonMain/kotlin/com/pp/food/app/data/catalog/YandexEdaRetailMapper.kt` to emit `CatalogProduct` citing data-model.md `CatalogProduct.id`/`name`/`priceLabel`/`imageUrl` (skip blank name; `{w}x{h}` → `400x400`; absolutize relative image URIs; price fallback «Цена недоступна»)
+- [x] T009 Refactor `ProductRepositoryImpl` in `core/data/src/commonMain/kotlin/com/pp/food/app/data/catalog/ProductRepositoryImpl.kt`: accept `slug` + `GeoPoint`; remove hardcoded `PLACE_SLUG` / fixed lat/lon; keep category-cursor paging + bounded empty-category skip; host/page size per contracts/product-repository.md and contracts/yandex-eda-retail-api.md
+- [x] T010 Confirm `ProductRepository` binding still valid in `core/data/src/commonMain/kotlin/com/pp/food/app/data/di/DataModule.kt` after signature change
 
-**Checkpoint**: Domain + remote catalog repository ready; stories can start
+**Checkpoint**: Domain + repository take slug + location; stories can start
 
 ---
 
-## Phase 3: User Story 1 — Open Evroopt catalog from Home (Priority: P1) 🎯 MVP
+## Phase 3: User Story 1 — Browse store cards on Catalog home (Priority: P1) 🎯 MVP
 
-**Goal**: Home button → Catalog screen → loading → first page of product cards (photo, name, price)
+**Goal**: Home → Catalog home with Евроопт + Евроопт Супер cards; tap opens `catalog/{slug}`
 
-**Independent Test**: From Home tap Евроопт → see loading then ≥1 card with name + price + image/placeholder (spec US1 / quickstart Scenario A)
+**Independent Test**: Open Catalog from Home → see both cards → tap each → land on that store’s route (spec US1 / quickstart Scenario A)
 
 ### Implementation for User Story 1
 
-- [x] T012 [P] [US1] Create `CatalogModule` Koin module (StoreFactory + ViewModel) in `feature/catalog/src/commonMain/kotlin/com/pp/food/app/feature/catalog/di/CatalogModule.kt`
-- [x] T013 [US1] Register `catalogModule` in `composeApp/src/commonMain/kotlin/com/pp/food/app/di/KoinInit.kt`
-- [x] T014 [US1] Add `Routes.CATALOG` + composable in `composeApp/src/commonMain/kotlin/com/pp/food/app/navigation/AppNavHost.kt` per contracts/navigation.md; wire Home → catalog navigate
-- [x] T015 [US1] Extend `HomeStore` / `HomeViewModel` / `HomeScreen` in `feature/home/src/commonMain/kotlin/com/pp/food/app/feature/home/presentation/` with Intent + Label `OpenCatalog` and «Евроопт» button (keep existing address entry)
-- [x] T016 [P] [US1] Implement `CatalogStore` + thin `CatalogViewModel` in `feature/catalog/src/commonMain/kotlin/com/pp/food/app/feature/catalog/presentation/`: on init/`Retry` call `ProductRepository.loadFirstPage()`; state fields per data-model.md UI state (`products`, `isInitialLoading`, `initialError`, `isEmpty`, `cursor`/`hasMore`); named intent handlers only
-- [x] T017 [US1] Implement `CatalogScreen` in `feature/catalog/src/commonMain/kotlin/com/pp/food/app/feature/catalog/presentation/CatalogScreen.kt`: loading / empty / content LazyColumn; product card shows Coil image (or placeholder), `EvrooptProduct.name`, `EvrooptProduct.priceLabel` citing data-model.md; collect Labels if any
-- [x] T018 [US1] Wire NavHost: Home Label `OpenCatalog` → `navigate(catalog)`; Catalog back pops to Home per contracts/navigation.md in `composeApp/src/commonMain/kotlin/com/pp/food/app/navigation/AppNavHost.kt`
+- [x] T011 [P] [US1] Add fixed card list helper (or constants) for two `CatalogStoreCard` entries (`evroopt` / `evroopt_super`) citing data-model.md `CatalogStoreCard.slug`/`title`/`imageUrl` in `feature/catalog/src/commonMain/kotlin/com/pp/food/app/feature/catalog/presentation/home/CatalogStores.kt` (or equivalent)
+- [x] T012 [P] [US1] Implement `CatalogHomeStore` + thin `CatalogHomeViewModel` in `feature/catalog/src/commonMain/kotlin/com/pp/food/app/feature/catalog/presentation/home/`: state exposes `cards`; Intent/Label `OpenStore(slug)` with named handlers only
+- [x] T013 [US1] Implement `CatalogHomeScreen` in `feature/catalog/src/commonMain/kotlin/com/pp/food/app/feature/catalog/presentation/home/CatalogHomeScreen.kt`: show store cards (title + image/placeholder); tap emits `OpenStore`
+- [x] T014 [US1] Update `CatalogModule` in `feature/catalog/src/commonMain/kotlin/com/pp/food/app/feature/catalog/di/CatalogModule.kt` to register CatalogHome + StoreCatalog factories/ViewModels
+- [x] T015 [US1] Update routes in `composeApp/src/commonMain/kotlin/com/pp/food/app/navigation/AppNavHost.kt` per contracts/navigation.md: `catalog` → CatalogHome; `catalog/{slug}` → StoreCatalog; validate slug ∈ `{evroopt, evroopt_super}`
+- [x] T016 [US1] Point Home `OpenCatalog` navigation to `catalog` (home), not a product list; adjust Home button label if needed in `feature/home/src/commonMain/kotlin/com/pp/food/app/feature/home/presentation/HomeScreen.kt` (and Store/Label if copy changes)
+- [x] T017 [US1] Wire CatalogHome Label `OpenStore(slug)` → `navigate("catalog/$slug")` in `composeApp/src/commonMain/kotlin/com/pp/food/app/navigation/AppNavHost.kt`; back from store pops to catalog home
 
-**Checkpoint**: US1 MVP — open catalog and see first product page
+**Checkpoint**: US1 — store cards navigate to per-store routes (product content may still be stub/loading until US2/US3)
 
 ---
 
-## Phase 4: User Story 2 — Load more products while scrolling (Priority: P2)
+## Phase 4: User Story 2 — Product list uses active delivery address (Priority: P1)
 
-**Goal**: Scroll near end → load next category page → append cards; single in-flight; end of list stops; load-more failure keeps list + retry
+**Goal**: Store list uses active address coords; no active address → AddressRequired (no silent hardcoded location)
 
-**Independent Test**: Scroll to bottom with multi-category catalog → more products append; fail load-more → list remains + retry (spec US2 / quickstart B, D)
+**Independent Test**: With address → list fetch uses coords; without address → address-required UI (spec US2 / quickstart B, C)
 
 ### Implementation for User Story 2
 
-- [x] T019 [US2] Extend `CatalogStore` in `feature/catalog/src/commonMain/kotlin/com/pp/food/app/feature/catalog/presentation/CatalogStore.kt` with `LoadMore` / `RetryLoadMore` intents calling `ProductRepository.loadNextPage(cursor)`; append with dedupe by `EvrooptProduct.id` (data-model.md); one in-flight; set `isLoadingMore` / `loadMoreError` / update `hasMore`
-- [x] T020 [US2] Extend `CatalogScreen` LazyColumn to trigger `LoadMore` near end when `hasMore && !isLoadingMore`; show bottom loading indicator; show load-more retry control on `loadMoreError` in `feature/catalog/.../presentation/CatalogScreen.kt`
+- [x] T018 [US2] Inject `DeliveryAddressRepository` into `StoreCatalogStore` in `feature/catalog/src/commonMain/kotlin/com/pp/food/app/feature/catalog/presentation/store/StoreCatalogStore.kt`; on open resolve `observeActive()` → `GeoPoint` or set `addressRequired` per data-model.md UI state `addressRequired`
+- [x] T019 [US2] Gate all `ProductRepository` calls so they only run when location is present; pass that `GeoPoint` into `loadFirstPage`/`loadNextPage` (never invent lat/lon in data layer)
+- [x] T020 [US2] Show address-required UI in `feature/catalog/src/commonMain/kotlin/com/pp/food/app/feature/catalog/presentation/store/StoreCatalogScreen.kt` with clear message + back affordance (no fake empty product grid)
+- [x] T021 [US2] On `Retry` / re-enter, re-check active address before fetch so a newly saved address unblocks the list
 
-**Checkpoint**: US1 + US2 — infinite scroll works
+**Checkpoint**: US2 — address required vs address-aware requests
 
 ---
 
-## Phase 5: User Story 3 — Recover from first-load failure (Priority: P3)
+## Phase 5: User Story 3 — Browse products for the selected store (Priority: P1)
 
-**Goal**: First-load failure shows error + Retry; retry reloads first page
+**Goal**: Selected store’s first page shows product cards (image, name, price) for that slug + location
 
-**Independent Test**: Open catalog offline → error + Retry; restore network → Retry → cards (spec US3 / quickstart C)
+**Independent Test**: Active address → open Евроопт and Евроопт Супер → each shows products for its slug (spec US3 / quickstart B)
 
 ### Implementation for User Story 3
 
-- [x] T021 [US3] Ensure `CatalogStore` maps `loadFirstPage` failures to `initialError` (not empty content) and `Retry` clears error → reloads in `feature/catalog/.../presentation/CatalogStore.kt`
-- [x] T022 [US3] Implement full-screen / centered error UI with Retry button on `CatalogScreen` when `initialError` set in `feature/catalog/.../presentation/CatalogScreen.kt`
+- [x] T022 [US3] Parameterize `StoreCatalogStore` with `RetailPlaceSlug` (from nav arg) in `feature/catalog/src/commonMain/kotlin/com/pp/food/app/feature/catalog/presentation/store/StoreCatalogStore.kt`; init/`Retry` call `loadFirstPage(slug, location)`; state fields per data-model.md (`products`, `isInitialLoading`, `initialError`, `isEmpty`, `cursor`/`hasMore`)
+- [x] T023 [US3] Update `StoreCatalogViewModel` / Koin factory in `feature/catalog/src/commonMain/kotlin/com/pp/food/app/feature/catalog/presentation/store/StoreCatalogViewModel.kt` and `.../di/CatalogModule.kt` to accept slug from navigation
+- [x] T024 [US3] Finish `StoreCatalogScreen` in `feature/catalog/src/commonMain/kotlin/com/pp/food/app/feature/catalog/presentation/store/StoreCatalogScreen.kt`: loading / empty / content LazyColumn; cards show Coil image (or placeholder), `CatalogProduct.name`, `CatalogProduct.priceLabel` citing data-model.md; optional top bar title from store card
+- [x] T025 [US3] Ensure AppNavHost passes parsed `slug` into StoreCatalog ViewModel/Store in `composeApp/src/commonMain/kotlin/com/pp/food/app/navigation/AppNavHost.kt`
 
-**Checkpoint**: All three stories independently functional
+**Checkpoint**: US3 — first page of products per store with address
 
 ---
 
-## Phase 6: Polish & Cross-Cutting Concerns
+## Phase 6: User Story 4 — Load more products while scrolling (Priority: P2)
 
-**Purpose**: Validation and small hardening across stories
+**Goal**: Near end → next page for same slug + location; single in-flight; end stops; load-more failure keeps list + retry
 
-- [x] T023 [P] Add commonTest for mapper price/image/`name` skip rules in `core/data/src/commonTest/kotlin/com/pp/food/app/data/catalog/YandexEdaRetailMapperTest.kt` (optional if time)
-- [x] T024 [P] Add commonTest for category-cursor `hasMore` / index advance in `core/data/src/commonTest/kotlin/.../ProductRepositoryPagingTest.kt` or pure cursor helper test (optional if time)
-- [x] T025 Run [quickstart.md](./quickstart.md) scenarios A–E on Android; smoke iOS
-- [x] T026 Confirm no catalog persistence (FR-012) and no pull-to-refresh UI (FR-013); Executor handlers remain named (constitution)
+**Independent Test**: Scroll multi-page list → append; fail load-more → list remains + retry (spec US4 / quickstart D, F)
+
+### Implementation for User Story 4
+
+- [x] T026 [US4] Ensure `StoreCatalogStore` `LoadMore` / `RetryLoadMore` call `loadNextPage(slug, location, cursor)` in `feature/catalog/src/commonMain/kotlin/com/pp/food/app/feature/catalog/presentation/store/StoreCatalogStore.kt`; append with dedupe by `CatalogProduct.id` (data-model.md); one in-flight; `isLoadingMore` / `loadMoreError` / `hasMore`
+- [x] T027 [US4] Wire LazyColumn near-end → `LoadMore` and footer loading / retry UI in `feature/catalog/src/commonMain/kotlin/com/pp/food/app/feature/catalog/presentation/store/StoreCatalogScreen.kt`
+
+**Checkpoint**: US4 — infinite scroll per store
+
+---
+
+## Phase 7: User Story 5 — Recover from first-load failure (Priority: P3)
+
+**Goal**: First-page failure → error + retry; retry re-checks address then reloads
+
+**Independent Test**: Airplane mode → open store → error + Retry → recover (spec US5 / quickstart E)
+
+### Implementation for User Story 5
+
+- [x] T028 [US5] Confirm `initialError` + Retry path in `StoreCatalogStore` / `StoreCatalogScreen` under `feature/catalog/src/commonMain/kotlin/com/pp/food/app/feature/catalog/presentation/store/` shows explicit error (not empty list) and Retry re-runs address check + `loadFirstPage`
+- [x] T029 [US5] Keep already-loaded products visible on load-more failure (no overwrite) — verify in same Store/Screen files
+
+**Checkpoint**: US5 — recoverable first-load and load-more errors
+
+---
+
+## Phase 8: Polish & Cross-Cutting Concerns
+
+**Purpose**: Cleanup after multi-store expansion
+
+- [x] T030 Remove leftover single-store POC names/imports (`EvrooptProduct`, old `CatalogStore` paths) across `feature/catalog/`, `core/domain/`, `core/data/`
+- [x] T031 [P] Optional commonTest for mapper price/image + slug parsing under `core/data/src/commonTest/` and/or `feature/catalog/src/commonTest/` if cheap
+- [x] T032 Run [quickstart.md](./quickstart.md) scenarios A–G on Android; smoke A–B on iOS (SC-006)
+- [x] T033 [P] Align Home catalog button copy with «Каталог» / stores entry if still labeled only «Евроопт» in `feature/home/.../HomeScreen.kt`
 
 ---
 
@@ -114,72 +147,74 @@ CMP multi-module layout per plan.md (`feature/catalog/`, `core/domain`, `core/da
 
 ### Phase Dependencies
 
-- **Setup (Phase 1)**: No dependencies
+- **Setup (Phase 1)**: Start immediately (restructure existing module)
 - **Foundational (Phase 2)**: Depends on Setup — **BLOCKS** all user stories
-- **US1 (Phase 3)**: Depends on Foundational
-- **US2 (Phase 4)**: Depends on US1 CatalogStore/Screen existing (extends same files)
-- **US3 (Phase 5)**: Depends on US1 initial-load path (same Store/Screen)
-- **Polish (Phase 6)**: After desired stories
+- **US1 (Phase 3)**: After Foundational — store cards + routes (MVP shell)
+- **US2 (Phase 4)**: After Foundational; practically after US1 route to store screen exists
+- **US3 (Phase 5)**: After US2 address gating (otherwise products would need hardcoded coords — forbidden)
+- **US4 (Phase 6)**: After US3 first-page content
+- **US5 (Phase 7)**: Can overlap late US3; finalize after US3/US4 error paths exist
+- **Polish (Phase 8)**: After desired stories complete
 
 ### User Story Dependencies
 
-- **US1 (P1)**: After Foundational — MVP
-- **US2 (P2)**: After US1 UI shell (extends Store/Screen)
-- **US3 (P3)**: After US1 error surface (can overlap late US1; logically after first-load path exists)
+| Story | Depends on | Independently testable when |
+|-------|------------|------------------------------|
+| US1 store cards | Phase 2 | Cards + navigation work (store screen may show loading/address gate) |
+| US2 address | Phase 2 + store screen shell | AddressRequired vs coords-gated fetch |
+| US3 products | US2 | First page cards for both slugs |
+| US4 load more | US3 | Scroll append / retry more |
+| US5 first-load error | US3 | Error + Retry without needing infinite scroll |
 
 ### Parallel Opportunities
 
-- T003 with T004 after T001–T002
-- T005 / T006 / T008 / T009 in parallel once T007 interface shape known (T007 before T010)
-- T012 parallel with T015 early; T016 parallel with Nav wiring prep
-- T023 / T024 polish tests in parallel
+- T003 / T004 / T005 in Phase 2 can proceed in parallel after T001–T002
+- T011 / T012 in US1 can proceed in parallel
+- T031 / T033 in Polish can proceed in parallel
 
----
-
-## Parallel Example: Foundational
+### Parallel Example: Foundational domain types
 
 ```bash
-# After ProductRepository interface (T007):
-Task: "Create EvrooptProduct.kt citing data-model fields"
-Task: "Create ProductListPage.kt / ProductListCursor citing data-model fields"
-Task: "Add YandexEdaRetailDtos.kt"
-Task: "Implement YandexEdaRetailMapper.kt"
-# Then:
-Task: "Implement ProductRepositoryImpl.kt"
-Task: "Bind in DataModule.kt"
+Task: "Add RetailPlaceSlug in core/domain/.../RetailPlaceSlug.kt"
+Task: "Add CatalogStoreCard in core/domain/.../CatalogStoreCard.kt"
+Task: "Rename EvrooptProduct → CatalogProduct in core/domain/.../CatalogProduct.kt"
 ```
 
-## Parallel Example: User Story 1
+### Parallel Example: User Story 1
 
 ```bash
-Task: "Create CatalogModule.kt"
-Task: "Extend HomeStore/HomeScreen OpenCatalog"
-# Then sequential: KoinInit → AppNavHost routes → CatalogStore → CatalogScreen → wire Labels
+Task: "Add CatalogStores constants in .../presentation/home/CatalogStores.kt"
+Task: "Implement CatalogHomeStore + ViewModel in .../presentation/home/"
 ```
 
 ---
 
 ## Implementation Strategy
 
-### MVP First (User Story 1 Only)
+### MVP First (US1 + US2 + US3)
 
-1. Phase 1 Setup  
-2. Phase 2 Foundational  
-3. Phase 3 US1  
-4. **STOP** — validate quickstart Scenario A  
+1. Phase 1 Setup + Phase 2 Foundational
+2. US1 store cards + routes
+3. US2 address gating
+4. US3 first product page per store
+5. **STOP and VALIDATE** quickstart A–C
 
 ### Incremental Delivery
 
-1. US1 → demo list  
-2. US2 → infinite scroll  
-3. US3 → resilient first-load  
-4. Polish / quickstart A–E  
+1. Add US4 infinite scroll → quickstart D/F
+2. Harden US5 error/retry → quickstart E
+3. Polish + Android/iOS smoke
+
+### Suggested MVP scope
+
+**US1 + US2 + US3** (store picker, address-aware fetch, first page for both Evroopt brands). US4/US5 polish the browse loop.
 
 ---
 
 ## Notes
 
 - [P] = different files, no incomplete-task dependency
-- No TDD suite required by spec; optional tests in Polish
-- Cite data-model.md field constraints in implementing tasks rather than duplicating rules
-- Unofficial API confined to `:core:data` per research.md
+- Do not reintroduce hardcoded Minsk lat/lon in `ProductRepositoryImpl`
+- Invalid nav slug: fail closed (pop/error), no HTTP
+- Commit after each task or logical group when asked
+- Existing checked-off POC tasks are superseded by this expansion list — start from T001 unchecked

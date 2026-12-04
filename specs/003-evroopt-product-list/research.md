@@ -1,124 +1,108 @@
-# Research: Evroopt Product List
+# Research: Catalog (Evroopt + Evroopt Super)
 
-**Feature**: `003-evroopt-product-list` | **Date**: 2026-12-01
+**Feature**: `003-evroopt-product-list` | **Date**: 2026-12-04
 
 ## R1 — Data source (consumer retail API vs partner Retail API)
 
-**Decision**: Use the **unofficial consumer web API** on `https://eda.yandex.by` that powers `https://eda.yandex.by/retail/evroopt`.
+**Decision**: Keep the **unofficial consumer web API** on `https://eda.yandex.by` that powers `/retail/{slug}`.
 
 **Rationale**:
-- Official Yandex Retail/Vendor nomenclature APIs are partner pull/push integrations (OAuth, partner host) — not usable for a storefront read POC
-- Consumer endpoints respond without account auth for catalog/goods (verified 2026-12-01)
-- Spec explicitly accepts unofficial POC use
+- Official Yandex Retail nomenclature APIs are partner pull/push (OAuth, partner host) — not usable for a storefront read POC
+- Consumer endpoints still respond without account auth for catalog/goods (re-verified 2026-12-04 for both slugs)
+- Spec still accepts unofficial POC use
 
-**Alternatives considered**:
+**Alternatives considered**: Official Retail API (rejected — partner-only); HTML scraping (fragile); mobile `tc.mobile.yandex.net` (unauthorized in earlier probes).
 
-| Option | Why rejected |
-|--------|----------------|
-| Official Retail `GET /nomenclature/composition` | Partner-facing; wrong direction; needs partner credentials |
-| HTML scraping of `/retail/evroopt` | Fragile; catalog not SSR’d with product rows |
-| Mobile `tc.mobile.yandex.net` retail paths | 404 / unauthorized in probes; web API sufficient |
+## R2 — Place slugs for the two stores
 
-**Legal note**: ToS/compliance out of scope for this POC per spec Assumptions; keep integration isolated in `:core:data` for easy removal.
+**Decision**: Fixed catalog of two places:
 
-## R2 — Concrete HTTP endpoints (verified)
+| Display name | Slug | Verified place id (sample) |
+|--------------|------|----------------------------|
+| Евроопт | `evroopt` | `2323178` |
+| Евроопт Супер | `evroopt_super` | `3236003` |
+
+**Verification (2026-12-04)**:
+- `GET /api/v2/catalog/evroopt` → Евроопт
+- `GET /api/v2/catalog/evroopt_super` → Евроопт Супер
+- `GET /api/v2/catalog/evroopt-super` → **notFound** (hyphen slug is wrong)
+- Both slugs return root categories via `POST /api/v2/menu/goods` and items via `POST /api/v2/menu/goods/get-categories`
+
+**Rationale**: Matches user ask; YAGNI — no live “shops near me” discovery feed. Card metadata (name, image URI template) can be hardcoded from these catalog responses or static assets.
+
+**Alternatives considered**: Discover places dynamically from layout/constructor APIs (rejected for POC scope); use hyphenated slug (broken).
+
+## R3 — Concrete HTTP endpoints
 
 Base host: `https://eda.yandex.by`  
-Transport: existing shared Ktor `HttpClient` (absolute URLs, same as Photon).
-
-### Bootstrap place (optional)
-
-`GET /api/v2/catalog/{slug}` → place id, currency (`BYN` / `р.`), address.  
-Useful for currency template; **not required** if we hardcode BYN display for POC.
+Transport: shared Ktor `HttpClient`.
 
 ### Category tree
 
 `POST /api/v2/menu/goods`  
-Body (minimal): `{ "slug": "evroopt" }`  
-Optional: `latitude`, `longitude`  
+Body: `{ "slug": "<place>", "latitude": <lat>, "longitude": <lon> }`
 
-**Response**: `payload.categories[]` with `id`, `uid`, `name`, `slug`, `parentId`, empty `items` at root (~497 categories for Evroopt).
-
-### Products for categories (paged feed building block)
+### Products for categories
 
 `POST /api/v2/menu/goods/get-categories`  
-Body:
+Body includes same `slug` + coords + `categories: [{ id, min_items_count, max_items_count }]`.
 
-```json
-{
-  "slug": "evroopt",
-  "latitude": 53.93302,
-  "longitude": 27.472979,
-  "categories": [
-    { "id": 19280, "min_items_count": 1, "max_items_count": 30 }
-  ]
-}
-```
+Item fields unchanged: `public_id`/`uid`/`id`, `name`, `decimalPrice`, `decimalPromoPrice`, `picture.url` with `{w}x{h}`.
 
-**Response**: `categories[]` each with `items[]`:
+Optional: `GET /api/v2/catalog/{slug}` for place name/logo — useful for card decoration; not required if cards are static.
 
-| Field | Use |
-|-------|-----|
-| `id` / `public_id` / `uid` | Stable identity (prefer `public_id` or `uid` string) |
-| `name` | Card title |
-| `decimalPrice` (string) | Display price; fallback `price` int |
-| `decimalPromoPrice` / `promoPrice` | Optional; POC may show promo if present else regular |
-| `picture.url` | Image template with `{w}x{h}` placeholders |
+## R4 — Infinite scroll strategy
 
-Verified sample: category `19280` («Молоко и яйца») returns items with photos and BYN prices.
+**Decision**: Keep **category-cursor pagination** per store session (unchanged algorithm from v1).
 
-### Supporting (not primary for v1)
+1. `loadFirstPage(slug, location)` → bootstrap root category ids for that slug+coords
+2. Cursor = index into that list (+ snapshot of ids)
+3. `get-categories` for next category; append; skip empties inside repository with a small bound
+4. `hasMore = cursor < rootCategoryIds.size`
+5. One in-flight load at a time; cursor scoped to the open store screen
 
-| Endpoint | Notes |
-|----------|--------|
-| `POST /eats/v1/retail-catalog/v1/shop` | Shop meta; needs `location.lat/lon`; no product list |
-| `GET /api/v2/menu/goods/search/{slug}?text=` | Needs text length > 2; empty results in BY probe without extra session — **out of scope** (no search in v1) |
-| `POST /eats/v1/products/v1/menu/products` | Returns **401 unauthorized** without session — skip |
+**Rationale**: Still the simplest paging the API supports; each store has its own category tree (e.g. ~493 vs ~562 roots in Minsk probe).
 
-## R3 — Infinite scroll strategy (simplest)
+## R5 — Request location from active delivery address
 
-**Decision**: **Category-cursor pagination** over the root category list.
+**Decision**: Read **active** `DeliveryAddress` via `DeliveryAddressRepository.observeActive()` (or one-shot before fetch). Pass `latitude`/`longitude` into goods requests as JSON body fields and matching headers. **Do not** fall back to the old hardcoded Minsk POC point (`53.93302`, `27.472979`) when address is missing.
 
-1. On first open: `POST /menu/goods` → ordered `rootCategoryIds`
-2. Domain/page cursor = next index into that list
-3. Load-more / first page: `POST /get-categories` for the next category id with `max_items_count` (e.g. 30)
-4. Append returned items; advance cursor
-5. Skip categories that return zero items (still advance cursor; optionally chain one more fetch in the same handler to avoid empty flickers — keep simple: show load-more until a non-empty page or end)
-6. `hasMore = cursor < rootCategoryIds.size`
-7. Only one in-flight load at a time
+**Rationale**: Spec FR-004/FR-005; addresses feature already stores coords; catalog must not invent a location.
 
-**Rationale**: Matches “simplest pagination” in the spec; API has no clean global product cursor; `get-categories` caps items per category (`max_items_count`); root list is stable enough for a POC session.
+**Missing address UX**: `StoreCatalogStore` enters `AddressRequired` state; no `ProductRepository` call until address exists. Retry / re-enter after user sets address on Home.
 
-**Alternatives considered**:
+**Note**: Goods endpoints may still return a category tree even for far-away coordinates (Moscow probe still returned categories). Address is still required for product truthfulness and future zone filtering; do not treat “API returned cats” as permission to skip address.
 
-| Option | Why rejected |
-|--------|----------------|
-| Offset into a single mega-list | No global list endpoint without auth |
-| Search with dummy query | Spec non-goal; unreliable empty payloads |
-| Expand via `menu/goods` + `category` field | Returns nested cats with items in one shot but uneven page sizes; heavier payloads — optional later optimization |
+**Alternatives considered**: Keep hardcoded coords (rejected by expansion); geocode display line again in catalog (redundant — coords already on entity); resolve placeId via shop endpoint then nomenclature (heavier, partner-shaped).
 
-## R4 — Request location / headers
+## R6 — Images & price display
 
-**Decision**: Fixed delivery point near the Evroopt shop from catalog: **lat `53.93302`, lon `27.472979`** (Minsk, Ильянская 4). Send as JSON body fields and/or `latitude` / `longitude` headers. Include `X-Device-Id` (stable POC string) and `x-platform: desktop` for parity with web client.
+**Decision**: Unchanged from v1 — Coil `AsyncImage`; substitute `{w}x{h}` → `400x400`; prefer promo decimal price else regular; fallback «Цена недоступна». Absolute image URLs: if API returns relative `/images/...`, prefix with CDN/host known from catalog payloads (mapper responsibility).
 
-**Rationale**: Catalog/goods work without user GPS; avoids permission prompts for this POC; address feature remains separate.
-
-## R5 — Images & price display
+## R7 — Module & navigation shape
 
 **Decision**:
-- Coil 3 `AsyncImage`: declare `coil-compose` + `coil-network-ktor3` on `:feature:catalog` (`:core:ui` uses Coil as `implementation`, not exported `api`)
-- Replace `{w}x{h}` in `picture.url` with e.g. `400x400` in the mapper
-- Display price: `decimalPrice` + ` р.` (or currency from catalog if fetched); if missing → «Цена недоступна»
-- Prefer promo `decimalPromoPrice` when non-null for the single shown price (POC: one price line)
+- Route `catalog` → Catalog home (store cards)
+- Route `catalog/{slug}` → Store product list (`slug` = `evroopt` | `evroopt_super`)
+- Home button opens `catalog` (not a product list)
+- Two Stores: `CatalogHomeStore` (static/local card list; optional future refresh) + `StoreCatalogStore(slug)`
+- Rename domain `EvrooptProduct` → `CatalogProduct` (or keep type name with broader meaning — prefer rename for clarity)
 
-## R6 — Module & navigation shape
+**Rationale**: Matches addresses/home patterns; nav args keep product Store dumb about “which card was tapped”.
 
-**Decision**: New `:feature:catalog` with `CatalogStore` / thin ViewModel / Screen; domain `ProductRepository`; Home adds Intent/Label + button; `Routes.CATALOG` in `AppNavHost`.
+## R8 — Persistence
 
-**Rationale**: Matches addresses/home patterns; keeps Evroopt UI out of composeApp beyond route wiring.
+**Decision**: None for catalog. Re-fetch categories + first page on each store-screen entry. Address persistence remains in addresses feature.
 
-## R7 — Persistence
+## R9 — Multi-store repository API
 
-**Decision**: None. Re-fetch categories + first page on each screen entry (spec edge case).
+**Decision**: Parameterize existing port:
 
-**Alternatives**: SQLDelight/DataStore cache — explicitly non-goal for POC.
+```kotlin
+suspend fun loadFirstPage(slug: RetailPlaceSlug, location: GeoPoint): ProductListPage
+suspend fun loadNextPage(slug: RetailPlaceSlug, location: GeoPoint, cursor: ProductListCursor): ProductListPage
+```
+
+Pass `location` on every page load so a mid-session address change cannot silently reuse wrong coords if Store reloads; Store captures location at session start for cursor consistency (if address changes mid-list, next entry reloads — YAGNI for live mid-scroll address switch).
+
+**Alternatives considered**: Separate `EvrooptRepository` + `EvrooptSuperRepository` (duplication); embed slug only in cursor (harder first page); global singleton “current place” in data layer (hidden state — avoid).

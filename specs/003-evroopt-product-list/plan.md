@@ -1,32 +1,32 @@
-# Implementation Plan: Evroopt Product List
+# Implementation Plan: Catalog (Evroopt + Evroopt Super)
 
-**Branch**: `003-evroopt-product-list` | **Date**: 2026-12-01 | **Spec**: [spec.md](./spec.md)
+**Branch**: `003-evroopt-product-list` | **Date**: 2026-12-04 | **Spec**: [spec.md](./spec.md)
 
-**Input**: Feature specification from `/specs/003-evroopt-product-list/spec.md`
+**Input**: Feature specification from `/specs/003-evroopt-product-list/spec.md` + expansion: two stores, store cards, active delivery address → Yandex goods.
 
 ## Summary
 
-POC screen that lists Evroopt products (photo, name, price) sourced from the public Yandex Eda Belarus retail web API (`eda.yandex.by`). Home gets a button that opens `:feature:catalog`; the Store loads root categories then pages products via category-cursor infinite scroll (no cache, no pull-to-refresh). Clean Architecture: domain port + Ktor impl in `:core:data`, Coil images, MVIKotlin Store.
+Expand `:feature:catalog` from a single hardcoded Evroopt product list into a two-step flow: **Catalog home** (cards for Евроопт + Евроопт Супер) → **Store product list** (infinite scroll). Product HTTP calls use the user’s **active delivery address** lat/lon and the selected place slug (`evroopt` | `evroopt_super`) against `eda.yandex.by`. No address → address-required UI (no silent fallback coords). Clean Architecture unchanged: domain ports + Ktor in `:core:data`, MVIKotlin Stores, Coil images.
 
 ## Technical Context
 
 **Language/Version**: Kotlin 2.4.x (CMP); existing Swift iOS host unchanged  
 
-**Primary Dependencies**: Compose Multiplatform + Material 3, MVIKotlin, Koin, Ktor Client, Navigation Compose, Coil 3 (on `:core:ui` and also declared on `:feature:catalog` for `AsyncImage`) — no new libraries  
+**Primary Dependencies**: Compose Multiplatform + Material 3, MVIKotlin, Koin, Ktor Client, Navigation Compose, Coil 3 — no new libraries  
 
-**Storage**: N/A for catalog (in-memory only per FR-012)  
+**Storage**: N/A for catalog (in-memory only). Reuses SQLDelight-backed `DeliveryAddressRepository` from addresses feature for active location only.  
 
-**Testing**: commonTest for mapper/pagination cursor rules; manual Android + iOS validation per [quickstart.md](./quickstart.md)  
+**Testing**: commonTest for mapper / slug / cursor rules; manual Android + iOS per [quickstart.md](./quickstart.md)  
 
 **Target Platform**: Android (minSdk 24) + iOS 17+  
 
 **Project Type**: Compose Multiplatform mobile app  
 
-**Performance Goals**: First page of product cards under 10s on typical network (SC-001); subsequent category pages under 5s (SC-002); single in-flight load-more  
+**Performance Goals**: First page under 10s (SC-001); subsequent pages under 5s (SC-002); single in-flight load-more  
 
-**Constraints**: Unofficial consumer API (POC); fixed Minsk delivery point for requests; no offline/cache; no search/detail/cart; YAGNI single-store (`evroopt`)  
+**Constraints**: Unofficial consumer API (POC); two fixed store slugs only; address required for product fetch; no offline/cache; no search/detail/cart; no dynamic multi-brand discovery  
 
-**Scale/Scope**: 1 new screen + Home entry; ~1 domain entity + page result; 2 HTTP calls (category bootstrap + paged goods)
+**Scale/Scope**: Catalog home screen + per-store product list; Home entry → catalog home; domain place + product + page; repository parameterized by slug + GeoPoint
 
 ## Constitution Check
 
@@ -34,14 +34,14 @@ POC screen that lists Evroopt products (photo, name, price) sourced from the pub
 
 | Gate | Status | Notes |
 |------|--------|-------|
-| SDD artifacts exist (spec → plan) | PASS | This plan + research/data-model/contracts/quickstart |
-| Clean Architecture boundaries | PASS | `:feature:catalog` → domain/ui only; Ktor DTOs/mappers in `:core:data` |
+| SDD artifacts exist (spec → plan) | PASS | Updated spec + this plan + research/data-model/contracts/quickstart |
+| Clean Architecture boundaries | PASS | `:feature:catalog` → domain/ui only; Ktor DTOs/mappers in `:core:data`; address via domain `DeliveryAddressRepository` |
 | Stack constraints | PASS | Ktor + Coil + MVIKotlin + Koin; no alternate HTTP/image stack |
-| SOLID / one Store per screen | PASS | `CatalogStore` (+ existing `HomeStore` for entry Label) |
-| YAGNI / KISS | PASS | Single store slug; category-cursor paging; no SQLDelight/DataStore |
+| SOLID / one Store per screen | PASS | `CatalogHomeStore` + `StoreCatalogStore` (rename from single `CatalogStore`); Home keeps entry Label |
+| YAGNI / KISS | PASS | Fixed two-store list (not live shop discovery); reuse category-cursor paging; no new persistence |
 | Human-readable / package | PASS | `com.pp.food.app` |
 
-**Post-design re-check**: PASS — UI→Domain←Data preserved; unofficial API confined to data layer; presentation only sees domain `EvrooptProduct` / page results.
+**Post-design re-check**: PASS — UI→Domain←Data preserved; unofficial API confined to data; presentation sees domain products/places only; address coords never hardcoded in feature UI.
 
 ## Project Structure
 
@@ -63,41 +63,41 @@ specs/003-evroopt-product-list/
 ### Source Code (repository root)
 
 ```text
-feature/catalog/                         # NEW :feature:catalog
-├── build.gradle.kts
+feature/catalog/
 └── src/commonMain/kotlin/com/pp/food/app/feature/catalog/
     ├── di/CatalogModule.kt
     └── presentation/
-        ├── CatalogScreen.kt
-        ├── CatalogStore.kt
-        └── CatalogViewModel.kt
+        ├── home/
+        │   ├── CatalogHomeScreen.kt      # store cards
+        │   ├── CatalogHomeStore.kt
+        │   └── CatalogHomeViewModel.kt
+        └── store/
+            ├── StoreCatalogScreen.kt     # product list (was CatalogScreen)
+            ├── StoreCatalogStore.kt      # was CatalogStore; takes slug
+            └── StoreCatalogViewModel.kt
 
-feature/home/                            # UPDATE — Evroopt catalog button + Label
-└── src/commonMain/kotlin/.../home/presentation/
-    ├── HomeScreen.kt
-    ├── HomeStore.kt
-    └── HomeViewModel.kt
+feature/home/                             # UPDATE — entry opens catalog home
+└── .../home/presentation/Home*.kt
 
-core/domain/src/commonMain/kotlin/com/pp/food/app/domain/catalog/
-├── EvrooptProduct.kt
-├── ProductListPage.kt
-└── ProductRepository.kt
+core/domain/.../catalog/
+├── CatalogStoreCard.kt                   # NEW — display model for cards
+├── RetailPlaceSlug.kt                    # NEW — evroopt / evroopt_super
+├── CatalogProduct.kt                     # rename from EvrooptProduct (or keep alias)
+├── ProductListPage.kt / ProductListCursor.kt
+└── ProductRepository.kt                  # loadFirstPage(slug, location) / loadNextPage(...)
 
-core/data/src/commonMain/kotlin/com/pp/food/app/data/catalog/
-├── ProductRepositoryImpl.kt             # Ktor → Yandex Eda BY
+core/domain/.../address/
+└── DeliveryAddressRepository.kt          # EXISTING — observeActive()
+
+core/data/.../catalog/
+├── ProductRepositoryImpl.kt              # slug + lat/lon params; drop hardcoded constants
 ├── YandexEdaRetailDtos.kt
 └── YandexEdaRetailMapper.kt
 
-composeApp/
-├── navigation/AppNavHost.kt             # route catalog
-├── di/KoinInit.kt                       # catalogModule
-└── build.gradle.kts                     # depend on :feature:catalog
-
-settings.gradle.kts                      # include :feature:catalog
-core/data/.../di/DataModule.kt           # bind ProductRepository
+composeApp/navigation/AppNavHost.kt       # catalog + catalog/{slug}
 ```
 
-**Structure Decision**: Extend existing multi-module CMP layout. New `:feature:catalog` owns the list UI; Home only navigates; networking stays in `:core:data` behind `ProductRepository`.
+**Structure Decision**: Keep `:feature:catalog` as one module with two presentation packages (home + store). Parameterize `ProductRepository` instead of duplicating repositories per brand. Inject `DeliveryAddressRepository` into `StoreCatalogStore` (domain-only dependency) to resolve active coords before calling `ProductRepository`.
 
 ## Complexity Tracking
 
