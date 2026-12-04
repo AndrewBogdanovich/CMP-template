@@ -1,27 +1,39 @@
 package com.pp.food.app.feature.addresses.presentation.list
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AddLocationAlt
+import androidx.compose.material.icons.outlined.Place
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pp.food.app.ui.components.FoodCard
+import com.pp.food.app.ui.components.FoodEmptyState
+import com.pp.food.app.ui.components.FoodPrimaryButton
+import com.pp.food.app.ui.components.FoodScaffold
+import com.pp.food.app.ui.components.FoodTopAppBar
+import com.pp.food.app.ui.components.NutritionPill
+import com.pp.food.app.ui.components.rememberFoodAppBarScrollBehavior
+import com.pp.food.app.ui.theme.FoodTheme
+import com.pp.food.app.ui.theme.FoodTypography
 import kotlinx.coroutines.flow.collectLatest
 import org.koin.compose.viewmodel.koinViewModel
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddressListScreen(
     onOpenPicker: () -> Unit,
@@ -29,6 +41,9 @@ fun AddressListScreen(
     viewModel: AddressListViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val spacing = FoodTheme.spacing
+    val colors = FoodTheme.colors
+    val scrollBehavior = rememberFoodAppBarScrollBehavior()
 
     LaunchedEffect(viewModel) {
         viewModel.labels.collectLatest { label ->
@@ -39,74 +54,100 @@ fun AddressListScreen(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text("Адреса доставки", style = MaterialTheme.typography.headlineSmall)
-
-        if (state.addresses.isEmpty()) {
-            Text(
-                text = "Пока нет сохранённых адресов",
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.padding(top = 24.dp),
+    FoodScaffold(
+        nestedScrollConnection = scrollBehavior.nestedScrollConnection,
+        topBar = {
+            FoodTopAppBar(
+                title = "Адреса",
+                scrollBehavior = scrollBehavior,
             )
-            Button(
-                onClick = { viewModel.onIntent(AddressListStore.Intent.AddAddress) },
-                modifier = Modifier.fillMaxWidth(),
+        },
+    ) { innerPadding ->
+        if (state.addresses.isEmpty()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
             ) {
-                Text("Добавить адрес")
-            }
-        } else {
-            if (state.canAdd) {
-                Button(
-                    onClick = { viewModel.onIntent(AddressListStore.Intent.AddAddress) },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text("Добавить адрес")
-                }
-            } else {
-                Text(
-                    text = "Достигнут лимит 10 адресов",
-                    style = MaterialTheme.typography.bodyMedium,
+                FoodEmptyState(
+                    title = "Нет адресов",
+                    message = "Добавьте адрес доставки, чтобы видеть товары магазинов",
+                    icon = Icons.Outlined.Place,
+                    action = {
+                        FoodPrimaryButton(
+                            text = "Добавить адрес",
+                            onClick = { viewModel.onIntent(AddressListStore.Intent.AddAddress) },
+                            icon = Icons.Filled.AddLocationAlt,
+                        )
+                    },
                 )
             }
+        } else {
             LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+                contentPadding = PaddingValues(spacing.lg),
+                verticalArrangement = Arrangement.spacedBy(spacing.md),
             ) {
+                if (state.canAdd) {
+                    item {
+                        FoodPrimaryButton(
+                            text = "Добавить адрес",
+                            onClick = { viewModel.onIntent(AddressListStore.Intent.AddAddress) },
+                            icon = Icons.Filled.AddLocationAlt,
+                        )
+                    }
+                } else {
+                    item {
+                        Text(
+                            text = "Достигнут лимит 10 адресов",
+                            style = FoodTypography.bodyMedium,
+                            color = colors.onSurfaceVariant,
+                        )
+                    }
+                }
                 items(state.addresses, key = { it.id }) { address ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                viewModel.onIntent(AddressListStore.Intent.SelectActive(address.id))
-                            }
-                            .padding(vertical = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                    FoodCard(
+                        accentColor = if (address.isActive) colors.primary else colors.outline,
+                        onClick = {
+                            viewModel.onIntent(AddressListStore.Intent.SelectActive(address.id))
+                        },
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(address.displayLine(), style = MaterialTheme.typography.bodyLarge)
-                            if (address.isActive) {
-                                Text("Активный", style = MaterialTheme.typography.labelMedium)
-                            }
-                        }
-                        TextButton(
-                            onClick = {
-                                viewModel.onIntent(AddressListStore.Intent.Delete(address.id))
-                            },
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.Top,
                         ) {
-                            Text("Удалить")
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = address.displayLine(),
+                                    style = FoodTypography.titleMedium,
+                                    color = colors.onSurface,
+                                )
+                                if (address.isActive) {
+                                    NutritionPill(
+                                        text = "Активный",
+                                        modifier = Modifier.padding(top = spacing.sm),
+                                    )
+                                }
+                            }
+                            TextButton(
+                                onClick = {
+                                    viewModel.onIntent(AddressListStore.Intent.Delete(address.id))
+                                },
+                            ) {
+                                Text("Удалить")
+                            }
                         }
                     }
                 }
+                state.error?.let { error ->
+                    item {
+                        Text(error, color = colors.error, style = FoodTypography.bodyMedium)
+                    }
+                }
             }
-        }
-
-        state.error?.let { error ->
-            Text(error, color = MaterialTheme.colorScheme.error)
         }
     }
 }

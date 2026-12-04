@@ -43,10 +43,13 @@ kotlin {
             implementation(projects.feature.home)
             implementation(projects.feature.addresses)
             implementation(projects.feature.catalog)
+            implementation(projects.feature.recipes)
+            implementation(projects.feature.settings)
 
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)
             implementation(libs.compose.material3)
+            implementation(libs.compose.material.icons.extended)
             implementation(libs.compose.ui)
             implementation(libs.compose.components.resources)
             implementation(libs.compose.ui.tooling.preview)
