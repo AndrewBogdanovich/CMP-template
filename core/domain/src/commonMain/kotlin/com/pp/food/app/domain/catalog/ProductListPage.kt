@@ -6,7 +6,7 @@ data class ProductListCursor(
 )
 
 data class ProductListPage(
-    val products: List<EvrooptProduct>,
+    val products: List<CatalogProduct>,
     val nextCursor: ProductListCursor?,
     val hasMore: Boolean,
 )

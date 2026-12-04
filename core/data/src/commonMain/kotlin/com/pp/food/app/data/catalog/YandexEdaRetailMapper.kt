@@ -1,19 +1,20 @@
 package com.pp.food.app.data.catalog
 
-import com.pp.food.app.domain.catalog.EvrooptProduct
+import com.pp.food.app.domain.catalog.CatalogProduct
 
 internal object YandexEdaRetailMapper {
     private const val PRICE_UNAVAILABLE = "Цена недоступна"
     private const val IMAGE_SIZE = "400x400"
+    private const val RELATIVE_IMAGE_HOST = "https://eda.yandex.by"
 
-    fun mapItems(items: List<MenuItemDto>): List<EvrooptProduct> =
+    fun mapItems(items: List<MenuItemDto>): List<CatalogProduct> =
         items.mapNotNull { item -> mapItem(item) }
 
-    fun mapItem(item: MenuItemDto): EvrooptProduct? {
+    fun mapItem(item: MenuItemDto): CatalogProduct? {
         val name = item.name?.trim().orEmpty()
         if (name.isEmpty()) return null
         val id = resolveId(item) ?: return null
-        return EvrooptProduct(
+        return CatalogProduct(
             id = id,
             name = name,
             priceLabel = formatPrice(item),
@@ -38,8 +39,12 @@ internal object YandexEdaRetailMapper {
     }
 
     private fun resolveImageUrl(raw: String?): String? {
-        val url = raw?.trim().orEmpty()
+        var url = raw?.trim().orEmpty()
         if (url.isEmpty()) return null
-        return url.replace("{w}x{h}", IMAGE_SIZE)
+        url = url.replace("{w}x{h}", IMAGE_SIZE)
+        if (url.startsWith("/")) {
+            url = RELATIVE_IMAGE_HOST + url
+        }
+        return url
     }
 }

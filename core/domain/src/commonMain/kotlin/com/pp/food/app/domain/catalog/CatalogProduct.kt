@@ -1,6 +1,6 @@
 package com.pp.food.app.domain.catalog
 
-data class EvrooptProduct(
+data class CatalogProduct(
     val id: String,
     val name: String,
     val priceLabel: String,

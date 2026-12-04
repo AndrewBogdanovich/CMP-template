@@ -2,10 +2,12 @@ package com.pp.food.app.data.catalog
 
 import com.pp.food.app.data.log.AppLogger
 import com.pp.food.app.domain.DomainDispatchers
-import com.pp.food.app.domain.catalog.EvrooptProduct
+import com.pp.food.app.domain.address.GeoPoint
+import com.pp.food.app.domain.catalog.CatalogProduct
 import com.pp.food.app.domain.catalog.ProductListCursor
 import com.pp.food.app.domain.catalog.ProductListPage
 import com.pp.food.app.domain.catalog.ProductRepository
+import com.pp.food.app.domain.catalog.RetailPlaceSlug
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.header
@@ -21,9 +23,12 @@ class ProductRepositoryImpl(
     private val httpClient: HttpClient,
     private val dispatchers: DomainDispatchers,
 ) : ProductRepository {
-    override suspend fun loadFirstPage(): ProductListPage =
+    override suspend fun loadFirstPage(
+        slug: RetailPlaceSlug,
+        location: GeoPoint,
+    ): ProductListPage =
         withContext(dispatchers.io) {
-            val rootIds = fetchRootCategoryIds()
+            val rootIds = fetchRootCategoryIds(slug, location)
             if (rootIds.isEmpty()) {
                 return@withContext ProductListPage(
                     products = emptyList(),
@@ -31,10 +36,14 @@ class ProductRepositoryImpl(
                     hasMore = false,
                 )
             }
-            loadFromIndex(rootIds, startIndex = 0)
+            loadFromIndex(slug, location, rootIds, startIndex = 0)
         }
 
-    override suspend fun loadNextPage(cursor: ProductListCursor): ProductListPage =
+    override suspend fun loadNextPage(
+        slug: RetailPlaceSlug,
+        location: GeoPoint,
+        cursor: ProductListCursor,
+    ): ProductListPage =
         withContext(dispatchers.io) {
             if (cursor.categoryIndex < 0 ||
                 cursor.categoryIndex > cursor.rootCategoryIds.size ||
@@ -49,10 +58,12 @@ class ProductRepositoryImpl(
                     hasMore = false,
                 )
             }
-            loadFromIndex(cursor.rootCategoryIds, startIndex = cursor.categoryIndex)
+            loadFromIndex(slug, location, cursor.rootCategoryIds, startIndex = cursor.categoryIndex)
         }
 
     private suspend fun loadFromIndex(
+        slug: RetailPlaceSlug,
+        location: GeoPoint,
         rootCategoryIds: List<Long>,
         startIndex: Int,
     ): ProductListPage {
@@ -60,7 +71,7 @@ class ProductRepositoryImpl(
         var emptySkips = 0
         while (index < rootCategoryIds.size && emptySkips < MAX_EMPTY_CATEGORY_SKIPS) {
             val categoryId = rootCategoryIds[index]
-            val products = fetchCategoryProducts(categoryId)
+            val products = fetchCategoryProducts(slug, location, categoryId)
             val nextIndex = index + 1
             val nextCursor =
                 if (nextIndex < rootCategoryIds.size) {
@@ -91,22 +102,25 @@ class ProductRepositoryImpl(
         )
     }
 
-    private suspend fun fetchRootCategoryIds(): List<Long> {
+    private suspend fun fetchRootCategoryIds(
+        slug: RetailPlaceSlug,
+        location: GeoPoint,
+    ): List<Long> {
         val response = httpClient.post("$BASE_URL/api/v2/menu/goods") {
-            applyRetailHeaders()
+            applyRetailHeaders(location)
             contentType(ContentType.Application.Json)
             setBody(
                 MenuGoodsRequest(
-                    slug = PLACE_SLUG,
-                    latitude = LATITUDE,
-                    longitude = LONGITUDE,
+                    slug = slug.value,
+                    latitude = location.latitude,
+                    longitude = location.longitude,
                 ),
             )
         }
         if (!response.status.isSuccess()) {
             val body = response.bodyAsText()
             AppLogger.e("menu/goods failed: HTTP ${response.status}, $body")
-            error("Не удалось загрузить каталог Евроопт")
+            error("Не удалось загрузить каталог")
         }
         val parsed: MenuGoodsResponse = response.body()
         return parsed.payload
@@ -116,15 +130,19 @@ class ProductRepositoryImpl(
             .distinct()
     }
 
-    private suspend fun fetchCategoryProducts(categoryId: Long): List<EvrooptProduct> {
+    private suspend fun fetchCategoryProducts(
+        slug: RetailPlaceSlug,
+        location: GeoPoint,
+        categoryId: Long,
+    ): List<CatalogProduct> {
         val response = httpClient.post("$BASE_URL/api/v2/menu/goods/get-categories") {
-            applyRetailHeaders()
+            applyRetailHeaders(location)
             contentType(ContentType.Application.Json)
             setBody(
                 GetCategoriesRequest(
-                    slug = PLACE_SLUG,
-                    latitude = LATITUDE,
-                    longitude = LONGITUDE,
+                    slug = slug.value,
+                    latitude = location.latitude,
+                    longitude = location.longitude,
                     categories = listOf(
                         GetCategorySpec(
                             id = categoryId,
@@ -145,18 +163,15 @@ class ProductRepositoryImpl(
         return YandexEdaRetailMapper.mapItems(items)
     }
 
-    private fun io.ktor.client.request.HttpRequestBuilder.applyRetailHeaders() {
+    private fun io.ktor.client.request.HttpRequestBuilder.applyRetailHeaders(location: GeoPoint) {
         header("x-platform", "desktop")
         header("X-Device-Id", DEVICE_ID)
-        header("latitude", LATITUDE.toString())
-        header("longitude", LONGITUDE.toString())
+        header("latitude", location.latitude.toString())
+        header("longitude", location.longitude.toString())
     }
 
     private companion object {
         const val BASE_URL = "https://eda.yandex.by"
-        const val PLACE_SLUG = "evroopt"
-        const val LATITUDE = 53.93302
-        const val LONGITUDE = 27.472979
         const val PAGE_SIZE = 30
         const val MAX_EMPTY_CATEGORY_SKIPS = 5
         const val DEVICE_ID = "food-app-poc-1"

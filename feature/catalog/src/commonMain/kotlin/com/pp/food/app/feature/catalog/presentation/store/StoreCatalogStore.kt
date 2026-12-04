@@ -1,20 +1,26 @@
-package com.pp.food.app.feature.catalog.presentation
+package com.pp.food.app.feature.catalog.presentation.store
 
 import com.arkivanov.mvikotlin.core.store.Reducer
 import com.arkivanov.mvikotlin.core.store.SimpleBootstrapper
 import com.arkivanov.mvikotlin.core.store.Store
 import com.arkivanov.mvikotlin.core.store.StoreFactory
 import com.arkivanov.mvikotlin.extensions.coroutines.CoroutineExecutor
-import com.pp.food.app.domain.catalog.EvrooptProduct
+import com.pp.food.app.domain.address.DeliveryAddressRepository
+import com.pp.food.app.domain.address.GeoPoint
+import com.pp.food.app.domain.catalog.CatalogProduct
 import com.pp.food.app.domain.catalog.ProductListCursor
 import com.pp.food.app.domain.catalog.ProductListPage
 import com.pp.food.app.domain.catalog.ProductRepository
+import com.pp.food.app.domain.catalog.RetailPlaceSlug
+import com.pp.food.app.feature.catalog.presentation.home.CatalogStores
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
-interface CatalogStore : Store<CatalogStore.Intent, CatalogStore.State, Nothing> {
+interface StoreCatalogStore :
+    Store<StoreCatalogStore.Intent, StoreCatalogStore.State, Nothing> {
     sealed interface Intent {
         data object Retry : Intent
         data object LoadMore : Intent
@@ -22,29 +28,36 @@ interface CatalogStore : Store<CatalogStore.Intent, CatalogStore.State, Nothing>
     }
 
     data class State(
-        val products: List<EvrooptProduct> = emptyList(),
-        val isInitialLoading: Boolean = true,
+        val slug: RetailPlaceSlug,
+        val title: String,
+        val products: List<CatalogProduct> = emptyList(),
+        val isInitialLoading: Boolean = false,
         val isLoadingMore: Boolean = false,
         val initialError: String? = null,
         val loadMoreError: String? = null,
+        val addressRequired: Boolean = false,
         val cursor: ProductListCursor? = null,
         val hasMore: Boolean = false,
         val isEmpty: Boolean = false,
     )
 }
 
-class CatalogStoreFactory(
+class StoreCatalogStoreFactory(
     private val storeFactory: StoreFactory,
     private val productRepository: ProductRepository,
+    private val deliveryAddressRepository: DeliveryAddressRepository,
 ) {
-    fun create(): CatalogStore =
+    fun create(slug: RetailPlaceSlug): StoreCatalogStore =
         object :
-            CatalogStore,
-            Store<CatalogStore.Intent, CatalogStore.State, Nothing> by storeFactory.create(
-                name = "CatalogStore",
-                initialState = CatalogStore.State(),
+            StoreCatalogStore,
+            Store<StoreCatalogStore.Intent, StoreCatalogStore.State, Nothing> by storeFactory.create(
+                name = "StoreCatalogStore",
+                initialState = StoreCatalogStore.State(
+                    slug = slug,
+                    title = CatalogStores.titleFor(slug),
+                ),
                 bootstrapper = SimpleBootstrapper(Action.Init),
-                executorFactory = ::ExecutorImpl,
+                executorFactory = { ExecutorImpl(slug) },
                 reducer = ReducerImpl,
             ) {}
 
@@ -53,9 +66,10 @@ class CatalogStoreFactory(
     }
 
     private sealed interface Msg {
+        data object AddressRequired : Msg
         data object InitialLoading : Msg
         data class InitialLoaded(
-            val products: List<EvrooptProduct>,
+            val products: List<CatalogProduct>,
             val cursor: ProductListCursor?,
             val hasMore: Boolean,
         ) : Msg
@@ -63,7 +77,7 @@ class CatalogStoreFactory(
         data class InitialFailed(val message: String) : Msg
         data object LoadingMore : Msg
         data class MoreLoaded(
-            val products: List<EvrooptProduct>,
+            val products: List<CatalogProduct>,
             val cursor: ProductListCursor?,
             val hasMore: Boolean,
         ) : Msg
@@ -71,10 +85,12 @@ class CatalogStoreFactory(
         data class LoadMoreFailed(val message: String) : Msg
     }
 
-    private inner class ExecutorImpl :
-        CoroutineExecutor<CatalogStore.Intent, Action, CatalogStore.State, Msg, Nothing>() {
+    private inner class ExecutorImpl(
+        private val slug: RetailPlaceSlug,
+    ) : CoroutineExecutor<StoreCatalogStore.Intent, Action, StoreCatalogStore.State, Msg, Nothing>() {
         private var firstPageJob: Job? = null
         private var loadMoreJob: Job? = null
+        private var sessionLocation: GeoPoint? = null
 
         override fun executeAction(action: Action) {
             when (action) {
@@ -82,20 +98,32 @@ class CatalogStoreFactory(
             }
         }
 
-        override fun executeIntent(intent: CatalogStore.Intent) {
+        override fun executeIntent(intent: StoreCatalogStore.Intent) {
             when (intent) {
-                CatalogStore.Intent.Retry -> onLoadFirstPage()
-                CatalogStore.Intent.LoadMore -> onLoadMore()
-                CatalogStore.Intent.RetryLoadMore -> onLoadMore()
+                StoreCatalogStore.Intent.Retry -> onLoadFirstPage()
+                StoreCatalogStore.Intent.LoadMore -> onLoadMore()
+                StoreCatalogStore.Intent.RetryLoadMore -> onLoadMore()
             }
         }
 
         private fun onLoadFirstPage() {
             firstPageJob?.cancel()
             loadMoreJob?.cancel()
-            dispatch(Msg.InitialLoading)
+            sessionLocation = null
             firstPageJob = scope.launch {
-                runCatching { loadUntilNonEmptyOrEnd(startWithFirstPage = true) }
+                val location = resolveLocation()
+                if (location == null) {
+                    dispatch(Msg.AddressRequired)
+                    return@launch
+                }
+                sessionLocation = location
+                dispatch(Msg.InitialLoading)
+                runCatching {
+                    loadUntilNonEmptyOrEnd(
+                        location = location,
+                        startWithFirstPage = true,
+                    )
+                }
                     .onSuccess { page ->
                         ensureActive()
                         dispatch(
@@ -120,12 +148,25 @@ class CatalogStoreFactory(
 
         private fun onLoadMore() {
             val current = state()
-            if (!current.hasMore || current.isLoadingMore || current.isInitialLoading) return
+            if (!current.hasMore ||
+                current.isLoadingMore ||
+                current.isInitialLoading ||
+                current.addressRequired
+            ) {
+                return
+            }
             val cursor = current.cursor ?: return
+            val location = sessionLocation ?: return
             loadMoreJob?.cancel()
             dispatch(Msg.LoadingMore)
             loadMoreJob = scope.launch {
-                runCatching { loadUntilNonEmptyOrEnd(startWithFirstPage = false, startCursor = cursor) }
+                runCatching {
+                    loadUntilNonEmptyOrEnd(
+                        location = location,
+                        startWithFirstPage = false,
+                        startCursor = cursor,
+                    )
+                }
                     .onSuccess { page ->
                         ensureActive()
                         dispatch(
@@ -148,32 +189,55 @@ class CatalogStoreFactory(
             }
         }
 
+        private suspend fun resolveLocation(): GeoPoint? {
+            val address = deliveryAddressRepository.observeActive().first() ?: return null
+            return GeoPoint(
+                latitude = address.latitude,
+                longitude = address.longitude,
+            )
+        }
+
         /**
          * Skips empty category pages so the UI does not flash an empty list while more pages exist.
          */
         private suspend fun loadUntilNonEmptyOrEnd(
+            location: GeoPoint,
             startWithFirstPage: Boolean,
             startCursor: ProductListCursor? = null,
         ): ProductListPage {
             var page =
                 if (startWithFirstPage) {
-                    productRepository.loadFirstPage()
+                    productRepository.loadFirstPage(slug, location)
                 } else {
-                    productRepository.loadNextPage(requireNotNull(startCursor))
+                    productRepository.loadNextPage(slug, location, requireNotNull(startCursor))
                 }
             while (page.products.isEmpty() && page.hasMore) {
                 val next = page.nextCursor ?: break
-                page = productRepository.loadNextPage(next)
+                page = productRepository.loadNextPage(slug, location, next)
             }
             return page
         }
     }
 
-    private object ReducerImpl : Reducer<CatalogStore.State, Msg> {
-        override fun CatalogStore.State.reduce(msg: Msg): CatalogStore.State =
+    private object ReducerImpl : Reducer<StoreCatalogStore.State, Msg> {
+        override fun StoreCatalogStore.State.reduce(msg: Msg): StoreCatalogStore.State =
             when (msg) {
+                Msg.AddressRequired ->
+                    copy(
+                        addressRequired = true,
+                        isInitialLoading = false,
+                        initialError = null,
+                        loadMoreError = null,
+                        isEmpty = false,
+                        products = emptyList(),
+                        cursor = null,
+                        hasMore = false,
+                        isLoadingMore = false,
+                    )
+
                 Msg.InitialLoading ->
                     copy(
+                        addressRequired = false,
                         isInitialLoading = true,
                         initialError = null,
                         loadMoreError = null,
@@ -186,6 +250,7 @@ class CatalogStoreFactory(
 
                 is Msg.InitialLoaded ->
                     copy(
+                        addressRequired = false,
                         products = msg.products,
                         isInitialLoading = false,
                         initialError = null,
@@ -198,6 +263,7 @@ class CatalogStoreFactory(
 
                 is Msg.InitialFailed ->
                     copy(
+                        addressRequired = false,
                         isInitialLoading = false,
                         initialError = msg.message,
                         products = emptyList(),
@@ -230,9 +296,9 @@ class CatalogStoreFactory(
             }
 
         private fun appendUnique(
-            existing: List<EvrooptProduct>,
-            incoming: List<EvrooptProduct>,
-        ): List<EvrooptProduct> {
+            existing: List<CatalogProduct>,
+            incoming: List<CatalogProduct>,
+        ): List<CatalogProduct> {
             if (incoming.isEmpty()) return existing
             val seen = existing.mapTo(mutableSetOf()) { it.id }
             val merged = existing.toMutableList()
