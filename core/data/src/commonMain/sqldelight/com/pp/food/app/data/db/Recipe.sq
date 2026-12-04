@@ -1,0 +1,63 @@
+CREATE TABLE recipe (
+  id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+  source_key TEXT NOT NULL UNIQUE,
+  title TEXT NOT NULL,
+  category TEXT NOT NULL,
+  kcal REAL,
+  protein REAL,
+  fat REAL,
+  carbs REAL,
+  source_page INTEGER
+);
+
+selectAllOrdered:
+SELECT *
+FROM recipe
+ORDER BY category ASC, title ASC, id ASC;
+
+selectByCategory:
+SELECT *
+FROM recipe
+WHERE category = :category
+ORDER BY category ASC, title ASC, id ASC;
+
+selectDistinctCategories:
+SELECT DISTINCT category
+FROM recipe
+WHERE category != ''
+ORDER BY category ASC;
+
+selectById:
+SELECT *
+FROM recipe
+WHERE id = :id
+LIMIT 1;
+
+selectBySourceKey:
+SELECT *
+FROM recipe
+WHERE source_key = :source_key
+LIMIT 1;
+
+selectAllSourceKeys:
+SELECT source_key
+FROM recipe;
+
+insertRecipe:
+INSERT INTO recipe(
+  source_key, title, category, kcal, protein, fat, carbs, source_page
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+
+updateRecipeBySourceKey:
+UPDATE recipe SET
+  title = ?,
+  category = ?,
+  kcal = ?,
+  protein = ?,
+  fat = ?,
+  carbs = ?,
+  source_page = ?
+WHERE source_key = ?;
+
+deleteBySourceKey:
+DELETE FROM recipe WHERE source_key = ?;

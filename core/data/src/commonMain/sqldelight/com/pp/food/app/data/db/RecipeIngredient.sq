@@ -1,0 +1,20 @@
+CREATE TABLE recipe_ingredient (
+  id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+  recipe_id INTEGER NOT NULL,
+  position INTEGER NOT NULL,
+  text TEXT NOT NULL,
+  FOREIGN KEY (recipe_id) REFERENCES recipe(id) ON DELETE CASCADE
+);
+
+selectByRecipeId:
+SELECT *
+FROM recipe_ingredient
+WHERE recipe_id = :recipe_id
+ORDER BY position ASC, id ASC;
+
+deleteByRecipeId:
+DELETE FROM recipe_ingredient WHERE recipe_id = ?;
+
+insertIngredient:
+INSERT INTO recipe_ingredient(recipe_id, position, text)
+VALUES (?, ?, ?);

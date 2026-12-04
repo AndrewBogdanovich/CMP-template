@@ -1,0 +1,27 @@
+CREATE TABLE recipe (
+  id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+  source_key TEXT NOT NULL UNIQUE,
+  title TEXT NOT NULL,
+  category TEXT NOT NULL,
+  kcal REAL,
+  protein REAL,
+  fat REAL,
+  carbs REAL,
+  source_page INTEGER
+);
+
+CREATE TABLE recipe_ingredient (
+  id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+  recipe_id INTEGER NOT NULL,
+  position INTEGER NOT NULL,
+  text TEXT NOT NULL,
+  FOREIGN KEY (recipe_id) REFERENCES recipe(id) ON DELETE CASCADE
+);
+
+CREATE TABLE recipe_step (
+  id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+  recipe_id INTEGER NOT NULL,
+  position INTEGER NOT NULL,
+  text TEXT NOT NULL,
+  FOREIGN KEY (recipe_id) REFERENCES recipe(id) ON DELETE CASCADE
+);

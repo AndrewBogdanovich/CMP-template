@@ -8,5 +8,8 @@ expect class DatabaseDriverFactory {
     fun create(): SqlDriver
 }
 
-fun createAppDatabase(driverFactory: DatabaseDriverFactory): AppDatabase =
-    AppDatabase(driverFactory.create())
+fun createAppDatabase(driverFactory: DatabaseDriverFactory): AppDatabase {
+    val driver = driverFactory.create()
+    driver.execute(null, "PRAGMA foreign_keys = ON", 0)
+    return AppDatabase(driver)
+}
