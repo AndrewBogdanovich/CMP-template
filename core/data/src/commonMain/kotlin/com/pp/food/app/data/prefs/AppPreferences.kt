@@ -20,11 +20,11 @@ expect class PreferencesPathProducer {
 
 /** Thin DataStore wrapper — add typed accessors here as settings appear. */
 class AppPreferences(private val dataStore: DataStore<Preferences>) {
-    private val sampleKey = stringPreferencesKey("sample_key")
+    private val themeModeKey = stringPreferencesKey("theme_mode")
 
-    val sampleValue: Flow<String?> = dataStore.data.map { it[sampleKey] }
+    val themeMode: Flow<String?> = dataStore.data.map { it[themeModeKey] }
 
-    suspend fun setSampleValue(value: String) {
-        dataStore.edit { it[sampleKey] = value }
+    suspend fun setThemeMode(value: String) {
+        dataStore.edit { it[themeModeKey] = value }
     }
 }
