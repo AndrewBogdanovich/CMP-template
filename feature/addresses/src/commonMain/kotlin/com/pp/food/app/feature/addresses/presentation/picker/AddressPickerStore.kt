@@ -20,7 +20,11 @@ interface AddressPickerStore : Store<AddressPickerStore.Intent, AddressPickerSto
     sealed interface Intent {
         data class QueryChanged(val query: String) : Intent
         data class SuggestionSelected(val suggestion: AddressSuggestion) : Intent
-        data class PinChanged(val point: GeoPoint, val resolveAddress: Boolean) : Intent
+        data class PinChanged(
+            val point: GeoPoint,
+            val resolveAddress: Boolean,
+            val moveCamera: Boolean = false,
+        ) : Intent
         data object Save : Intent
     }
 
@@ -79,7 +83,7 @@ class AddressPickerStoreFactory(
         data class Resolving(val value: Boolean) : Msg
         data class Saving(val value: Boolean) : Msg
         data class Error(val message: String?) : Msg
-        data class ClearedFields(val point: GeoPoint) : Msg
+        data class ClearedFields(val point: GeoPoint, val moveCamera: Boolean) : Msg
     }
 
     private inner class ExecutorImpl :
@@ -99,7 +103,8 @@ class AddressPickerStoreFactory(
             when (intent) {
                 is AddressPickerStore.Intent.QueryChanged -> onQueryChanged(intent.query)
                 is AddressPickerStore.Intent.SuggestionSelected -> onSuggestionSelected(intent.suggestion)
-                is AddressPickerStore.Intent.PinChanged -> onPinChanged(intent.point, intent.resolveAddress)
+                is AddressPickerStore.Intent.PinChanged ->
+                    onPinChanged(intent.point, intent.resolveAddress, intent.moveCamera)
                 AddressPickerStore.Intent.Save -> onSave()
             }
         }
@@ -143,15 +148,14 @@ class AddressPickerStoreFactory(
             dispatch(Msg.DraftFromSuggestion(suggestion))
         }
 
-        private fun onPinChanged(point: GeoPoint, resolveAddress: Boolean) {
+        private fun onPinChanged(point: GeoPoint, resolveAddress: Boolean, moveCamera: Boolean) {
             if (!resolveAddress) {
                 dispatch(Msg.PinOnly(point))
                 return
             }
-            dispatch(Msg.ClearedFields(point))
-            reverseJob?.cancel()
+            dispatch(Msg.ClearedFields(point, moveCamera = moveCamera))
             val generation = ++reverseGeneration
-            reverseJob = scope.launch {
+            reverseJob = debounce(reverseJob, waitMillis = 400L) {
                 dispatch(Msg.Resolving(true))
                 runCatching { geocodingRepository.reverse(point) }
                     .onSuccess { suggestion ->
@@ -243,8 +247,9 @@ class AddressPickerStoreFactory(
                         street = null,
                         house = null,
                         building = null,
+                        query = "",
                         suggestions = emptyList(),
-                        cameraEpoch = cameraEpoch + 1,
+                        cameraEpoch = if (msg.moveCamera) cameraEpoch + 1 else cameraEpoch,
                     )
                 is Msg.DraftFromSuggestion ->
                     copy(
@@ -255,7 +260,8 @@ class AddressPickerStoreFactory(
                         building = msg.suggestion.building,
                         suggestions = emptyList(),
                         query = msg.suggestion.label,
-                        cameraEpoch = cameraEpoch + 1,
+                        // Move camera for search picks; reverse-from-gesture already centered.
+                        cameraEpoch = if (pin == msg.suggestion.point) cameraEpoch else cameraEpoch + 1,
                     )
                 is Msg.Query -> copy(query = msg.query)
                 is Msg.Suggestions -> copy(suggestions = msg.items)
